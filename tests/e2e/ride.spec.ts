@@ -1,0 +1,228 @@
+import { readFileSync } from 'node:fs';
+import { Decoder, Stream } from '@garmin/fitsdk';
+import { connect, expect, seconds, targets, test, writeWorkout } from './helpers';
+
+const WORKOUT = '1m 50%\n2x 1m 100% @95 "Go", 30s 50%\n1m 50-40%'; // 5 minutes; FTP is 200 W
+
+test('rides a custom workout on the KICKR from start to file export', async ({ app: page }) => {
+  await writeWorkout(page, 'Short one', WORKOUT);
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await expect(page.getByText('KICKR CORE 2 A1B2')).toBeVisible();
+  await connect(page, 'Heart rate strap');
+  await expect(page.getByText('60 bpm, battery 77%')).toBeVisible();
+
+  // Trainer handshake: request control, then start.
+  expect(await page.evaluate(() => window.fake.kickr.log.slice(0, 2).map((l) => l.bytes))).toEqual([[0], [7]]);
+
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByText('Start pedalling')).toBeVisible();
+  await seconds(page, 5);
+  await expect(page.getByText('Start pedalling')).toBeVisible();
+  expect(await targets(page)).toEqual([100]);
+
+  await page.evaluate(() => {
+    window.fake.pedal(92);
+    window.fake.strap.bpm = 120;
+  });
+  await seconds(page, 30);
+  await expect(page.locator('.now-step')).toContainText('Recovery');
+  await expect(page.locator('.now-big')).toHaveText('100W');
+  await expect(page.locator('.now-body')).toContainText('92rpm');
+  await expect(page.locator('.now-body')).toContainText('120bpm, zone 2');
+  await expect(page.locator('.now-next')).toHaveText('Then 1 min at 200 W');
+
+  await seconds(page, 36);
+  expect((await targets(page)).at(-1)).toBe(200);
+  await expect(page.locator('.now-step')).toHaveText('Go');
+  await expect(page.locator('.now-body')).toContainText('aim for 95');
+  await seconds(page, 25);
+  await expect(page.locator('.now-step')).toHaveText('Threshold1 of 2');
+
+  await seconds(page, 30);
+  expect((await targets(page)).at(-1)).toBe(100);
+  await page.getByRole('button', { name: 'Harder' }).click();
+  await seconds(page, 1);
+  expect((await targets(page)).at(-1)).toBe(102);
+  await page.getByRole('button', { name: 'Easier' }).click();
+
+  await seconds(page, 185);
+  await expect(page.getByText('Workout complete')).toBeVisible();
+  await page.getByRole('button', { name: 'End ride' }).last().click();
+  await page.getByRole('button', { name: 'End and save' }).click();
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Short one' })).toBeVisible();
+  await expect(page.locator('.facts')).toContainText('120bpm average');
+  await expect(page.locator('.laps').first().locator('tbody tr')).toHaveCount(7); // 6 steps and the extra time
+  await expect(page.locator('.laps').first()).toContainText('Threshold1:00200');
+  // The flywheel is let go at the end.
+  expect(await page.evaluate(() => window.fake.kickr.log.at(-1)!.bytes)).toEqual([0x11, 0, 0, 0, 0, 40, 51]);
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save .fit' }).click()]);
+  expect(download.suggestedFilename()).toBe('2026-12-26-short-one.fit');
+  const decoder = new Decoder(Stream.fromByteArray([...readFileSync(await download.path())]));
+  expect(decoder.checkIntegrity()).toBe(true);
+  const { messages, errors } = decoder.read();
+  expect(errors).toEqual([]);
+  expect(messages.recordMesgs!.length).toBeGreaterThan(300);
+  expect(messages.sessionMesgs![0]).toMatchObject({ sport: 'cycling', avgHeartRate: 120, avgCadence: 92 });
+});
+
+test('pauses when the legs stop and eases back in', async ({ app: page }) => {
+  await writeWorkout(page, 'Steady', '10m 100%');
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal());
+  await seconds(page, 30);
+  await page.evaluate(() => window.fake.stop());
+  await seconds(page, 8);
+  await expect(page.getByText('You stopped pedalling')).toBeVisible();
+  expect((await targets(page)).at(-1)).toBe(90);
+  await seconds(page, 60);
+  const before = await page.locator('.ride-title').textContent();
+
+  await page.evaluate(() => window.fake.pedal());
+  await seconds(page, 3);
+  await expect(page.locator('.now-time')).toBeVisible();
+  expect(before).toContain('to go');
+  const t = await targets(page);
+  expect(t.at(-1)).toBeGreaterThan(90);
+  expect(t.at(-1)).toBeLessThan(200);
+  await seconds(page, 8);
+  expect((await targets(page)).at(-1)).toBe(200);
+});
+
+test('gets the trainer back after a dropout and sends the current target again', async ({ app: page }) => {
+  await writeWorkout(page, 'Two steps', '1m 60%\n5m 90%');
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal());
+  await seconds(page, 55);
+  await page.evaluate(() => {
+    window.fake.kickr.outOfRange = true;
+    window.fake.kickr.lose();
+  });
+  await seconds(page, 9);
+  await expect(page.getByRole('alert')).toContainText('Lost the trainer');
+  await page.evaluate(() => {
+    window.fake.kickr.outOfRange = false;
+    window.fake.kickr.log.length = 0;
+  });
+  await seconds(page, 10);
+  await expect(page.getByRole('alert')).toBeHidden();
+  // Control has to be asked for again, and the step has changed in the meantime.
+  expect(await page.evaluate(() => window.fake.kickr.log.map((l) => l.bytes[0]).slice(0, 3))).toEqual([0, 7, 5]);
+  await seconds(page, 8);
+  expect((await targets(page)).at(-1)).toBe(180);
+  await expect(page.locator('.now-big')).toHaveText('180W');
+});
+
+test('reconnects when the data goes quiet although the link looks fine', async ({ app: page }) => {
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal());
+  await seconds(page, 20);
+  await page.evaluate(() => {
+    window.fake.kickr.log.length = 0;
+    window.fake.kickr.mute = true;
+  });
+  await seconds(page, 8);
+  await page.evaluate(() => (window.fake.kickr.mute = false));
+  await seconds(page, 6);
+  expect(await page.evaluate(() => window.fake.kickr.log[0]?.bytes)).toEqual([0]);
+  await expect(page.locator('.now-time')).toBeVisible();
+});
+
+test('takes cadence from the crank data when the trainer leaves it out', async ({ app: page }) => {
+  await page.evaluate(() => (window.fake.kickr.withCadence = false));
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.evaluate(() => window.fake.pedal(80));
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await seconds(page, 12);
+  await expect(page.locator('.now-body')).toContainText('80rpm');
+});
+
+test('explains when another app holds the trainer, and cancelling the picker is fine', async ({ app: page }) => {
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await page.evaluate(() => (window.fake.cancelNext = true));
+  await connect(page, 'KICKR');
+  await expect(page.locator('.device').first()).toContainText('Not connected');
+
+  await page.evaluate(() => (window.fake.kickr.refuseControl = true));
+  await connect(page, 'KICKR');
+  await expect(page.locator('.device').first()).toContainText('Another app is controlling the trainer');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
+
+  await page.evaluate(() => (window.fake.kickr.refuseControl = false));
+  await connect(page, 'KICKR');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
+  // Any KICKR shows up in the picker, whatever it advertises.
+  const [first] = await page.evaluate(() => window.fake.requests);
+  expect(first!.filters).toContainEqual({ namePrefix: 'KICKR' });
+});
+
+test('picks up a ride that was cut off', async ({ app: page }) => {
+  await writeWorkout(page, 'Cut off', '10m 70%');
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal());
+  await seconds(page, 95);
+  page.on('dialog', (d) => void d.accept());
+  await page.goto('about:blank');
+  await page.goto('/');
+  await expect(page.getByText('was cut off after 1:3')).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('Paused')).toBeVisible();
+  await connect(page, 'KICKR');
+  await page.evaluate(() => window.fake.pedal());
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await seconds(page, 20);
+  expect((await targets(page)).at(-1)).toBe(140);
+  await page.getByRole('button', { name: 'End ride' }).click();
+  await page.getByRole('button', { name: 'End and save' }).click();
+  await expect(page.locator('.facts')).toContainText(/1:5\d ?ridden/);
+  await page.goto('/#/');
+  await expect(page.getByText('was cut off')).toBeHidden();
+});
+
+test('suggests a new FTP after a ramp test', async ({ app: page }) => {
+  await page.goto('/#/workouts/ftp-ramp');
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal());
+  await seconds(page, 5 * 60 + 10 * 60 + 5); // stops in the minute at 300 W, after a full one at 280 W
+  await page.evaluate(() => window.fake.stop());
+  await seconds(page, 8);
+  await page.getByRole('button', { name: 'End ride' }).last().click();
+  await page.getByRole('button', { name: 'End and save' }).click();
+  await expect(page.getByText(/This test puts your FTP at 21\d W/)).toBeVisible();
+  await page.getByRole('button', { name: /^Use 21\d W$/ }).click();
+  await expect(page.getByText('That is what Derny already uses.')).toBeVisible();
+});
+
+test('lets the rider take over from the target', async ({ app: page }) => {
+  await writeWorkout(page, 'With a free part', '1m 60%\n2m free');
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal());
+  await seconds(page, 20);
+  await page.getByRole('switch', { name: 'Trainer holds the target' }).click();
+  await seconds(page, 1);
+  expect(await page.evaluate(() => window.fake.kickr.load)).toEqual({ kind: 'grade', grade: 0 });
+  await page.getByRole('button', { name: 'Steeper' }).click();
+  await seconds(page, 1);
+  expect(await page.evaluate(() => window.fake.kickr.load)).toEqual({ kind: 'grade', grade: 0.5 });
+  await page.getByRole('switch').first().click();
+  await seconds(page, 10);
+  expect((await targets(page)).at(-1)).toBe(120);
+  await seconds(page, 35);
+  await expect(page.locator('.now-step')).toContainText('Free ride');
+  expect(await page.evaluate(() => window.fake.kickr.load.kind)).toBe('grade');
+});

@@ -72,6 +72,19 @@ export function summarizeLaps(laps: Lap[], segments: Segment[], streams: Streams
   });
 }
 
+/** What the ride was about: its plan where it followed one, otherwise the power itself. */
+function rideZone(laps: RideLap[], powerZones: number[]): number {
+  const planned = new Array<number>(powerZones.length).fill(0);
+  let covered = 0;
+  for (const l of laps) {
+    if (l.target === null || !l.zone) continue;
+    planned[l.zone - 1]! += l.end - l.start;
+    covered += l.end - l.start;
+  }
+  const total = powerZones.reduce((a, b) => a + b, 0);
+  return keyZone(covered >= total * 0.6 ? planned : powerZones);
+}
+
 export function summarize(streams: Streams, laps: RideLap[], who: { ftp: number; maxHr: number; weight: number }): RideSummary {
   const watts = fillGaps(streams.power);
   const seconds = watts.length;
@@ -103,7 +116,7 @@ export function summarize(streams: Streams, laps: RideLap[], who: { ftp: number;
     onTarget: onTarget(watts, streams.target),
     drift: hasHeart ? drift(watts, streams.heart) : null,
     recovery: hasHeart ? heartRateRecovery(streams.heart, efforts.map((l) => l.end - 1)) : null,
-    zone: keyZone(powerZones),
+    zone: rideZone(laps, powerZones),
     trace: resample(watts, TRACE_POINTS),
   };
 }

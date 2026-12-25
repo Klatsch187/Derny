@@ -1,5 +1,5 @@
 import { foldedText } from './fold';
-import { durationText, loadText, seqText } from './format';
+import { seqText } from './format';
 import { expand, parseProgram } from './parse';
 import type { Load, Node, Step } from './types';
 
@@ -186,8 +186,19 @@ export function importFile(fileName: string, content: string): ImportedWorkout {
 
 /* ---------- plain-language description ---------- */
 
-/** "3 min at 105%" */
+/** 180 → "3 min", 90 → "1 min 30 s" */
+export function spokenDuration(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return [h && `${h} h`, m && `${m} min`, s && `${s} s`].filter(Boolean).join(' ') || '0 s';
+}
+
+/** "3 min at 105%", "10 min from 45 to 70%" */
 export function describeStep(s: Step): string {
-  if (s.load.unit === 'free') return `${durationText(s.duration)} free ride`;
-  return `${durationText(s.duration)} at ${loadText(s.load).replace('-', ' to ').replace('w', ' W')}`;
+  const time = spokenDuration(s.duration);
+  if (s.load.unit === 'free') return `${time} free ride`;
+  const unit = s.load.unit === 'ftp' ? '%' : ' W';
+  const n = (v: number) => String(Math.round(v * 10) / 10);
+  return s.load.from === s.load.to ? `${time} at ${n(s.load.from)}${unit}` : `${time} from ${n(s.load.from)} to ${n(s.load.to)}${unit}`;
 }

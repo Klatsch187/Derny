@@ -1,0 +1,77 @@
+import type { ComponentChildren } from 'preact';
+import { bluetoothSupport } from '../../lib/ble/link';
+import type { Device } from '../../lib/ble/types';
+import { connectStrap, connectTrainer, heartRate, reading, startDemo, stopDemo, strap, trainer, usingDemo } from '../../lib/store/devices';
+import { IconHeart, IconTrainer } from '../icons';
+
+const WORDS = {
+  off: 'Not connected',
+  choosing: 'Pick it in the list your browser shows',
+  connecting: 'Connecting',
+  on: 'Connected',
+  reconnecting: 'Lost it, reconnecting',
+} as const;
+
+function Row({ icon, title, device, live, connect }: { icon: ComponentChildren; title: string; device: Device; live: string | null; connect(): void }) {
+  const state = device.state.value;
+  const on = state === 'on' || state === 'reconnecting';
+  const busy = state === 'choosing' || state === 'connecting';
+  return (
+    <div class="device" data-state={state}>
+      <span class="device-icon">{icon}</span>
+      <div class="device-text">
+        <b>{on ? device.name.value : title}</b>
+        <span>{device.problem.value ?? (state === 'on' && live ? live : WORDS[state])}</span>
+      </div>
+      {on ? (
+        <button class="link small" onClick={() => (usingDemo.value ? stopDemo() : device.disconnect())}>
+          Disconnect
+        </button>
+      ) : (
+        <button class="btn btn-ink btn-small" disabled={busy} onClick={connect}>
+          Connect
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Trainer and strap, with their state and a way to connect them. */
+export function Devices({ only }: { only?: 'strap' }) {
+  const support = bluetoothSupport();
+  const r = reading.value;
+  const s = strap.value;
+  if (support !== 'ok' && !usingDemo.value) {
+    return (
+      <div class="devices">
+        <p>
+          {support === 'insecure'
+            ? 'Bluetooth only works on a secure page. Open Derny over https, or on localhost.'
+            : "This browser can't use Bluetooth. Open Derny in Chrome or Edge on Android, Windows or a Mac."}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div class="devices">
+      {only !== 'strap' && (
+        <Row
+          icon={<IconTrainer />}
+          title="KICKR"
+          device={trainer.value}
+          live={r ? `${r.power ?? 0} W${r.cadence ? `, ${Math.round(r.cadence)} rpm` : ''}` : null}
+          connect={() => void connectTrainer()}
+        />
+      )}
+      <Row
+        icon={<IconHeart />}
+        title="Heart rate strap"
+        device={s}
+        live={s.bpm.value ? `${heartRate.value} bpm${s.battery.value !== null ? `, battery ${s.battery.value}%` : ''}` : null}
+        connect={() => void connectStrap()}
+      />
+    </div>
+  );
+}
+
+export { startDemo };

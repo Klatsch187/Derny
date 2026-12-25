@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "node tests/e2e/run.mjs"
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^6.0.0",
@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@garmin/fitsdk": "^21.223.0",
+    "@playwright/test": "^1.66.1",
     "@preact/preset-vite": "^2.10.6",
     "@types/web-bluetooth": "^0.0.22",
     "fake-indexeddb": "^6.2.9",

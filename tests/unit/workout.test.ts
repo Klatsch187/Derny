@@ -159,7 +159,7 @@ describe('plan', () => {
 
   it('names steps', () => {
     const s = seg('10m 45-70%\n3m 105%\n2m 112%\n5m free\n5m 60-40%');
-    expect(s.map((x) => segmentName(x, s, 200))).toEqual(['Warm-up', 'Threshold', 'VO₂ max', 'Free ride', 'Cool-down']);
+    expect(s.map((x) => segmentName(x, s, 200))).toEqual(['Warm-up', 'Threshold', 'VO2 max', 'Free ride', 'Cool-down']);
   });
 
   it('finds what a workout is about', () => {

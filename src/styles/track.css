@@ -1,0 +1,55 @@
+/* The velodrome. The lap is the workout; the infield takes the colour of the effort. */
+
+.velo {
+  position: relative;
+}
+.velo > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.velo-bed {
+  fill: var(--bank);
+}
+.velo-red {
+  fill: none;
+  stroke: var(--redline);
+  stroke-width: 1.5;
+}
+.velo-trail {
+  fill: none;
+  stroke: var(--chalk);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.infield {
+  position: absolute;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--fill, var(--bank));
+  color: var(--ink);
+  container-type: size;
+  isolation: isolate;
+}
+.infield[data-dim] {
+  color: var(--chalk);
+}
+.infield-flood {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--flood);
+  animation: flood 0.75s cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+@keyframes flood {
+  from {
+    clip-path: circle(0 at var(--x) var(--y));
+  }
+  to {
+    clip-path: circle(150% at var(--x) var(--y));
+  }
+}
+.mini {
+  display: block;
+  flex: none;
+}

@@ -4,7 +4,7 @@ export const POWER_ZONES = [
   { n: 2, name: 'Endurance', upTo: 75 },
   { n: 3, name: 'Tempo', upTo: 90 },
   { n: 4, name: 'Threshold', upTo: 105 },
-  { n: 5, name: 'VO₂ max', upTo: 120 },
+  { n: 5, name: 'VO2 max', upTo: 120 },
   { n: 6, name: 'Anaerobic', upTo: Infinity },
 ] as const;
 

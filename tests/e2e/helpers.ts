@@ -1,0 +1,51 @@
+import { expect, test as base, type Page } from '@playwright/test';
+
+export interface FakeDevices {
+  kickr: { targets: number[]; log: { bytes: number[] }[]; refuseControl: boolean; mute: boolean; outOfRange: boolean; withCadence: boolean; lose(): void; load: { kind: string; watts?: number; grade?: number } };
+  strap: { bpm: number; swing: number; lose(): void; outOfRange: boolean };
+  requests: RequestDeviceOptions[];
+  cancelNext: boolean;
+  pedal(rpm?: number): void;
+  stop(): void;
+}
+declare global {
+  interface Window {
+    fake: FakeDevices;
+  }
+}
+
+/** Every test gets a KICKR and a strap within reach, and a clock it can wind forward. */
+export const test = base.extend<{ app: Page }>({
+  app: async ({ page }, use) => {
+    const problems: string[] = [];
+    page.on('pageerror', (e) => problems.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+    await page.addInitScript({ path: 'tests/e2e/fake-bluetooth.js' });
+    await page.clock.install({ time: new Date('2026-12-26T18:00:00') });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Ride this' })).toBeVisible();
+    await use(page);
+    expect(problems).toEqual([]);
+  },
+});
+export { expect };
+
+export const seconds = (page: Page, s: number) => page.clock.runFor(s * 1000);
+
+export const targets = (page: Page) => page.evaluate(() => window.fake.kickr.targets);
+
+/** Writes a workout in the editor and saves it. */
+export async function writeWorkout(page: Page, name: string, text: string) {
+  await page.goto('/#/workouts/new');
+  await page.getByLabel('Workout steps, one per line').fill(text);
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+}
+
+/** Taps Connect in a device row and lets the connection settle. */
+export async function connect(page: Page, which: 'KICKR' | 'Heart rate strap') {
+  const row = page.locator('.device', { hasText: which }).first();
+  await row.getByRole('button', { name: 'Connect' }).click();
+  await seconds(page, 1.5);
+}

@@ -36,6 +36,7 @@ export abstract class BleLink {
   private device: BluetoothDevice | null = null;
   private wanted = false;
   private generation = 0;
+  private quickFailed = false;
 
   protected abstract request(): RequestDeviceOptions;
   protected abstract setup(server: BluetoothRemoteGATTServer): Promise<void>;
@@ -84,8 +85,18 @@ export abstract class BleLink {
     }
   }
 
-  get canReconnect() {
-    return this.device !== null && this.state.value === 'off';
+  /**
+   * One tap to get back to the device used before. If that fails, the next tap opens the picker:
+   * by then the browser no longer counts this tap, so it can't be opened right away.
+   */
+  async connectOrChoose(): Promise<boolean> {
+    if (this.device && !this.quickFailed) {
+      const ok = await this.connect();
+      this.quickFailed = !ok;
+      return ok;
+    }
+    this.quickFailed = false;
+    return this.choose();
   }
 
   disconnect() {

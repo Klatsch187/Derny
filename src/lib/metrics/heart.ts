@@ -70,5 +70,5 @@ export function heartRateRecovery(heart: Stream, effortEnds: number[]): number |
 /** Tanaka, Monahan and Seals (2001). */
 export const estimateMaxHr = (age: number) => Math.round(208 - 0.7 * age);
 
-/** Sitko and others (2021): VO₂max from the best five minutes, in ml/kg/min. */
+/** Sitko and others (2021): VO2max from the best five minutes, in ml/kg/min. */
 export const estimateVo2max = (fiveMinuteWatts: number, kg: number) => 16.6 + 8.87 * (fiveMinuteWatts / kg);

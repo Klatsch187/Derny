@@ -1,0 +1,43 @@
+/** Numbers about the rider that training is based on. Synced. */
+export interface Profile {
+  ftp: number;
+  weight: number;
+  maxHr: number;
+  restingHr: number;
+  /** False until the rider has confirmed the numbers above. */
+  set: boolean;
+  ftpHistory: { date: string; ftp: number }[];
+  updatedAt: number;
+}
+
+/** How this device behaves. Not synced. */
+export interface Prefs {
+  sound: boolean;
+  voice: boolean;
+  autoPause: boolean;
+  lastWorkout: string | null;
+}
+
+/** One day's body numbers. All optional. */
+export interface BodyEntry {
+  date: string; // YYYY-MM-DD
+  weight?: number; // kg
+  restingHr?: number; // bpm
+  hrv?: number; // RMSSD in ms
+  sleep?: number; // hours
+  updatedAt: number;
+  deleted?: boolean;
+}
+
+export interface Backup {
+  app: 'derny';
+  version: 1;
+  exportedAt: string;
+  profile: Profile;
+  workouts: import('../workout/types').Workout[];
+  body: BodyEntry[];
+  rides: { ride: import('../ride/types').Ride; data: import('../ride/types').RideData | null }[];
+}
+
+export const DEFAULT_PROFILE: Profile = { ftp: 200, weight: 75, maxHr: 190, restingHr: 60, set: false, ftpHistory: [], updatedAt: 0 };
+export const DEFAULT_PREFS: Prefs = { sound: true, voice: false, autoPause: true, lastWorkout: null };
