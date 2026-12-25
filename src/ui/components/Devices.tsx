@@ -21,7 +21,7 @@ function Row({ icon, title, device, live, connect }: { icon: ComponentChildren; 
       <span class="device-icon">{icon}</span>
       <div class="device-text">
         <b>{on ? device.name.value : title}</b>
-        <span>{device.problem.value ?? (state === 'on' && live ? live : WORDS[state])}</span>
+        <span>{device.problem.value ?? ((state === 'on' || state === 'off') && live ? live : WORDS[state])}</span>
       </div>
       {on ? (
         <button class="link small" onClick={() => (usingDemo.value ? stopDemo() : device.disconnect())}>
@@ -36,6 +36,8 @@ function Row({ icon, title, device, live, connect }: { icon: ComponentChildren; 
   );
 }
 
+const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 /** Trainer and strap, with their state and a way to connect them. */
 export function Devices({ only }: { only?: 'strap' }) {
   const support = bluetoothSupport();
@@ -47,7 +49,9 @@ export function Devices({ only }: { only?: 'strap' }) {
         <p>
           {support === 'insecure'
             ? 'Bluetooth only works on a secure page. Open Derny over https, or on localhost.'
-            : "This browser can't use Bluetooth. Open Derny in Chrome or Edge on Android, Windows or a Mac."}
+            : isApple()
+              ? "Browsers on iPhone and iPad can't use Bluetooth. Open Derny in the free Bluefy app instead, or in Chrome on a computer."
+              : "This browser can't use Bluetooth. Open Derny in Chrome or Edge on Android, Windows or a Mac."}
         </p>
       </div>
     );
@@ -67,7 +71,7 @@ export function Devices({ only }: { only?: 'strap' }) {
         icon={<IconHeart />}
         title="Heart rate strap"
         device={s}
-        live={s.bpm.value ? `${heartRate.value} bpm${s.battery.value !== null ? `, battery ${s.battery.value}%` : ''}` : null}
+        live={s.bpm.value ? `${s.bpm.value} bpm${s.battery.value !== null ? `, battery ${s.battery.value}%` : ''}` : heartRate.value && only !== 'strap' ? `${heartRate.value} bpm, passed on by the trainer` : null}
         connect={() => void connectStrap()}
       />
     </div>

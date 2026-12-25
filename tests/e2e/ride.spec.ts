@@ -132,8 +132,59 @@ test('reconnects when the data goes quiet although the link looks fine', async (
   await seconds(page, 8);
   await page.evaluate(() => (window.fake.kickr.mute = false));
   await seconds(page, 6);
-  expect(await page.evaluate(() => window.fake.kickr.log[0]?.bytes)).toEqual([0]);
+  const ops = await page.evaluate(() => window.fake.kickr.log.map((l) => l.bytes[0]));
+  const again = ops.indexOf(0); // control was asked for on the new connection, and the target sent
+  expect(again).toBeGreaterThanOrEqual(0);
+  expect(ops.slice(again, again + 3)).toEqual([0, 7, 5]);
   await expect(page.locator('.now-time')).toBeVisible();
+});
+
+test('says it again when a command gets lost or another app interferes', async ({ app: page }) => {
+  await writeWorkout(page, 'Two steps', '1m 60%\n10m 90%');
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal());
+  await seconds(page, 50);
+  await page.evaluate(() => (window.fake.kickr.loseWrites = 1)); // the one that starts the second step
+  await seconds(page, 13);
+  expect(await page.evaluate(() => window.fake.kickr.load.watts)).toBe(120);
+  await seconds(page, 6);
+  expect(await page.evaluate(() => window.fake.kickr.load.watts)).toBe(180);
+
+  await page.evaluate(() => {
+    window.fake.kickr.controlled = false;
+    window.fake.kickr.load = { kind: 'grade', grade: 3 };
+  });
+  await seconds(page, 25);
+  expect(await page.evaluate(() => window.fake.kickr.load)).toEqual({ kind: 'power', watts: 180 });
+  await expect(page.getByRole('alert')).toBeHidden();
+});
+
+test('leaves the trainer alone after the ride', async ({ app: page }) => {
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await seconds(page, 2);
+  expect(await page.evaluate(() => window.fake.kickr.load.kind)).toBe('power');
+  await page.getByRole('button', { name: 'Close' }).click(); // before the first pedal stroke
+  await seconds(page, 2);
+  expect(await page.evaluate(() => window.fake.kickr.load)).toEqual({ kind: 'grade', grade: 0 });
+  const sent = await page.evaluate(() => window.fake.kickr.log.length);
+  await seconds(page, 120);
+  expect(await page.evaluate(() => window.fake.kickr.log.length)).toBe(sent);
+});
+
+test('reads a strap that is paired with the trainer', async ({ app: page }) => {
+  await page.evaluate(() => (window.fake.kickr.bridge = 118));
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await seconds(page, 2);
+  await expect(page.getByText('118 bpm, passed on by the trainer')).toBeVisible();
+  await page.evaluate(() => window.fake.pedal());
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await seconds(page, 15);
+  await expect(page.locator('.now-body')).toContainText('118bpm');
 });
 
 test('takes cadence from the crank data when the trainer leaves it out', async ({ app: page }) => {

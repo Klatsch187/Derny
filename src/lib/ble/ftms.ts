@@ -100,22 +100,24 @@ export class ControlQueue {
   private async perform(bytes: Uint8Array): Promise<Outcome> {
     for (let attempt = 0; attempt < 3; attempt++) {
       if (this.closed) return 'error';
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let finish!: (o: Outcome) => void;
       const reply = new Promise<Outcome>((resolve) => {
-        const timer = setTimeout(() => finish('timeout'), this.replyTimeout);
-        const finish = (o: Outcome) => {
+        finish = (o) => {
           clearTimeout(timer);
           if (this.awaiting?.done === finish) this.awaiting = null;
           resolve(o);
         };
-        this.awaiting = { op: bytes[0]!, done: finish };
       });
+      this.awaiting = { op: bytes[0]!, done: finish };
       try {
         await this.characteristic.writeValueWithResponse(bytes as BufferSource);
+        // The reply may already be here. The write itself can take long, for example while a pairing request is open.
+        if (this.awaiting?.done === finish) timer = setTimeout(() => finish('timeout'), this.replyTimeout);
         return await reply;
       } catch {
         // "GATT operation already in progress" and brief radio trouble: try again shortly.
-        this.awaiting?.done('error');
-        await reply;
+        finish('error');
         await wait(120 * (attempt + 1));
       }
     }

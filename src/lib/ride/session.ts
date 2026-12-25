@@ -70,7 +70,7 @@ export class RideSession {
   private demoUsed = false;
   private clock = new Clock();
   private stops: (() => void)[] = [];
-  private recent: number[] = [];
+  private recent: { t: number; watts: number }[] = [];
   private rr: number[] = [];
   private rrCount: number[] = [];
   private rrPending: number[] = [];
@@ -124,8 +124,9 @@ export class RideSession {
     follow(trainer, (t) =>
       t.onReading((r) => {
         if (r.power !== null) {
-          this.recent = [...this.recent.slice(-2), r.power];
-          this.power.value = Math.round(this.recent.reduce((a, b) => a + b, 0) / this.recent.length);
+          const t = this.clock.now();
+          this.recent = [...this.recent.filter((x) => t - x.t < 2600), { t, watts: r.power }];
+          this.power.value = Math.round(this.recent.reduce((a, b) => a + b.watts, 0) / this.recent.length);
         }
         this.cadence.value = r.cadence === null ? null : Math.round(r.cadence);
         engine.reading(r);
@@ -194,6 +195,12 @@ export class RideSession {
     cues.unlock();
     void this.keepAwake();
     this.engine.resume();
+  }
+
+  /** Turns the beeps on or off during the ride. Call from a tap. */
+  setSound(on: boolean) {
+    void savePrefs({ sound: on });
+    cues.unlock();
   }
 
   private async keepAwake() {
@@ -296,7 +303,9 @@ export class RideSession {
   }
 
   dispose() {
+    if (!this.stops.length) return;
     for (const stop of this.stops.splice(0)) stop();
+    trainer.peek().release();
     void this.wakeLock?.release().catch(() => {});
     if (this.simulated) demo.trainer.rate.value = 1;
   }

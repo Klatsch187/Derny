@@ -1,6 +1,6 @@
 import { ControlQueue, command, type Outcome } from './ftms';
 import { BleLink, FatalLinkError } from './link';
-import { CrankCadence, parseCrank, parseIndoorBikeData } from './parse';
+import { CrankCadence, parseCrank, parseHeartRate, parseIndoorBikeData } from './parse';
 import type { Trainer, TrainerReading } from './types';
 import { CHAR, SERVICE } from './uuids';
 
@@ -8,6 +8,8 @@ import { CHAR, SERVICE } from './uuids';
 type Demand = { kind: 'power'; watts: number } | { kind: 'grade'; percent: number };
 
 const SILENCE_MS = 7000;
+const REPEAT_MS = 20000; // say it again now and then, in case another app changed the load
+const RETRY_MS = 2000;
 
 export class BleTrainer extends BleLink implements Trainer {
   private listeners = new Set<(r: TrainerReading) => void>();
@@ -15,6 +17,8 @@ export class BleTrainer extends BleLink implements Trainer {
   private demand: Demand | null = null;
   private crank = new CrankCadence();
   private crankRpm: number | null = null;
+  private relayed: { bpm: number; at: number } | null = null;
+  private sentAt = 0;
   private maxPower = 2000;
   private lastData = 0;
   private watchdog: ReturnType<typeof setInterval> | undefined;
@@ -23,7 +27,7 @@ export class BleTrainer extends BleLink implements Trainer {
     return {
       // Any of these will do; KICKRs don't always advertise the fitness machine service.
       filters: [{ services: [SERVICE.fitnessMachine] }, { services: [SERVICE.cyclingPower] }, { namePrefix: 'KICKR' }, { namePrefix: 'Wahoo KICKR' }],
-      optionalServices: [SERVICE.fitnessMachine, SERVICE.cyclingPower],
+      optionalServices: [SERVICE.fitnessMachine, SERVICE.cyclingPower, SERVICE.heartRate],
     };
   }
 
@@ -58,6 +62,7 @@ export class BleTrainer extends BleLink implements Trainer {
       // Optional; the default is fine.
     }
     await this.followCrank(server);
+    await this.followHeart(server);
 
     this.control = queue;
     const granted = await queue.send(command.requestControl());
@@ -69,7 +74,9 @@ export class BleTrainer extends BleLink implements Trainer {
 
     this.lastData = performance.now();
     this.watchdog = setInterval(() => {
-      if (performance.now() - this.lastData > SILENCE_MS) this.restart();
+      const now = performance.now();
+      if (now - this.lastData > SILENCE_MS) this.restart();
+      else if (this.demand && now - this.sentAt > REPEAT_MS) void this.push(this.demand);
     }, 1000);
   }
 
@@ -77,6 +84,7 @@ export class BleTrainer extends BleLink implements Trainer {
     clearInterval(this.watchdog);
     this.control?.close();
     this.control = null;
+    this.relayed = null;
   }
 
   onReading(fn: (r: TrainerReading) => void) {
@@ -94,9 +102,16 @@ export class BleTrainer extends BleLink implements Trainer {
     void this.push(this.demand);
   }
 
+  release() {
+    if (!this.demand) return;
+    this.setGrade(0);
+    this.demand = null; // from here on nothing is repeated, so we never take the trainer back from another app
+  }
+
   private async push(d: Demand): Promise<void> {
     const queue = this.control;
     if (!queue) return; // sent again once the link is back
+    this.sentAt = performance.now();
     const bytes = d.kind === 'power' ? command.targetPower(d.watts) : command.simulation(d.percent);
     let outcome: Outcome = await queue.send(bytes, 'load');
     if (outcome === 'denied') {
@@ -105,6 +120,7 @@ export class BleTrainer extends BleLink implements Trainer {
     }
     if (outcome === 'ok') this.problem.value = null;
     else if (outcome === 'denied') this.problem.value = 'Another app is controlling the trainer. Close Zwift or the Wahoo app.';
+    else if (outcome === 'timeout' || outcome === 'error') this.sentAt = performance.now() - REPEAT_MS + RETRY_MS;
   }
 
   private async followCrank(server: BluetoothRemoteGATTServer) {
@@ -122,6 +138,22 @@ export class BleTrainer extends BleLink implements Trainer {
     }
   }
 
+  /** Newer KICKRs can pass on a strap that was paired with them in the Wahoo app (KICKR Bridge). */
+  private async followHeart(server: BluetoothRemoteGATTServer) {
+    try {
+      const service = await server.getPrimaryService(SERVICE.heartRate);
+      const measurement = await service.getCharacteristic(CHAR.heartRateMeasurement);
+      measurement.addEventListener('characteristicvaluechanged', (e) => {
+        const value = (e.target as BluetoothRemoteGATTCharacteristic).value;
+        const bpm = value && parseHeartRate(value)?.bpm;
+        this.relayed = bpm ? { bpm, at: performance.now() } : null;
+      });
+      await measurement.startNotifications();
+    } catch {
+      // Most trainers don't have this.
+    }
+  }
+
   private onData = (e: Event) => {
     const value = (e.target as BluetoothRemoteGATTCharacteristic).value;
     if (!value) return;
@@ -132,7 +164,7 @@ export class BleTrainer extends BleLink implements Trainer {
       power: d.power === undefined ? null : Math.max(0, d.power),
       cadence: d.cadence ?? this.crankRpm,
       speed: d.speed ?? null,
-      heartRate: d.heartRate ?? null,
+      heartRate: d.heartRate ?? (this.relayed && this.lastData - this.relayed.at < 5000 ? this.relayed.bpm : null),
     };
     for (const fn of this.listeners) fn(reading);
   };

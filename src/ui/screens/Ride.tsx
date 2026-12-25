@@ -5,7 +5,7 @@ import { heartZone, powerZone } from '../../lib/metrics/zones';
 import { BIAS, GRADE } from '../../lib/ride/engine';
 import { closeSession, type RideSession } from '../../lib/ride/session';
 import { demo, heartRate, strap, trainer, trainerReady } from '../../lib/store/devices';
-import { prefs, profile, savePrefs } from '../../lib/store/state';
+import { prefs, profile } from '../../lib/store/state';
 import { planStats, segmentName, segmentZone, targetWatts } from '../../lib/workout/plan';
 import type { Segment } from '../../lib/workout/types';
 import { Devices, startDemo } from '../components/Devices';
@@ -119,7 +119,7 @@ export function RideScreen({ session: s }: { session: RideSession }) {
           {phase !== 'ready' && <h1>{s.workout.name}</h1>}
           {active && <p class="tnum">{e.complete.value ? `${clock(e.ridden.value)} ridden` : `${clock(total - e.position.value)} to go`}</p>}
         </div>
-        <button class="icon-btn" aria-label={prefs.value.sound ? 'Turn sound off' : 'Turn sound on'} onClick={() => void savePrefs({ sound: !prefs.value.sound })}>
+        <button class="icon-btn" aria-label={prefs.value.sound ? 'Turn sound off' : 'Turn sound on'} onClick={() => s.setSound(!prefs.value.sound)}>
           <IconSound on={prefs.value.sound} />
         </button>
         {'documentPictureInPicture' in window && (

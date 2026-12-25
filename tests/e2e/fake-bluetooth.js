@@ -69,7 +69,7 @@
           this.busy = false;
           this.chars = this.services();
           this.gatt.connected = true;
-          this.onConnect?.();
+          this.timer = setInterval(() => this.second(), 1000);
           return this.gatt;
         },
         disconnect: () => this.lose(),
@@ -92,6 +92,7 @@
     lose() {
       if (!this.gatt.connected) return;
       this.gatt.connected = false;
+      clearInterval(this.timer);
       this.dispatchEvent(new Event('gattserverdisconnected'));
     }
   }
@@ -111,22 +112,26 @@
     revs = 0;
     crankTime = 0;
     withCadence = true;
+    loseWrites = 0; // how many commands vanish without an answer
+    bridge = 0; // heart rate of a strap paired with the trainer itself
 
     services() {
       this.controlled = false;
       this.data = new Characteristic(this, 0x2ad2, {});
       this.point = new Characteristic(this, 0x2ad9, { write: (b) => this.command(b) });
       this.cps = new Characteristic(this, 0x2a63, {});
+      this.relay = new Characteristic(this, 0x2a37, {});
       const range = new Characteristic(this, 0x2ad8, { read: () => [0, 0, lo(1800), hi(1800), 1, 0] });
       return new Map([
         [uuid(0x1826), [this.data, this.point, range]],
         [uuid(0x1818), [this.cps]],
+        ...(this.bridge ? [[uuid(0x180d), [this.relay]]] : []),
       ]);
     }
     command(bytes) {
       const [op] = bytes;
       this.log.push({ at: performance.now(), bytes });
-      if (!this.point.notifying) return;
+      if (!this.point.notifying || this.loseWrites-- > 0) return;
       let result = 1;
       if (op === 0x00) {
         if (this.refuseControl) result = 4;
@@ -144,6 +149,7 @@
       if (Math.abs(want - this.power) < 2) this.power = want;
       this.rpm = this.legs.on ? this.legs.rpm : 0;
       if (this.mute) return;
+      if (this.bridge) this.relay.push([0, this.bridge]);
       const speed = this.rpm * 36;
       const c = this.rpm * 2;
       const w = Math.round(this.power);
@@ -179,10 +185,6 @@
 
   const kickr = new Kickr('KICKR CORE 2 A1B2', 'k1');
   const strap = new Strap('TICKR 9F', 's1');
-  setInterval(() => {
-    if (kickr.gatt.connected) kickr.second();
-    if (strap.gatt.connected) strap.second();
-  }, 1000);
 
   window.fake = {
     kickr,

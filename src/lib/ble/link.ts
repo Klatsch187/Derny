@@ -123,9 +123,9 @@ export abstract class BleLink {
 
   private async open(generation: number) {
     const gatt = this.device!.gatt!;
-    const server = await withTimeout(gatt.connect(), 15000, 'It did not answer. Move closer and wake it up by turning the pedals.');
+    const server = await withTimeout(gatt.connect(), 20000, 'It did not answer. Move closer and wake it up by turning the pedals.');
     if (generation !== this.generation) return;
-    await withTimeout(this.setup(server), 15000, 'It connected but did not answer. Close other apps that use it and try again.');
+    await withTimeout(this.setup(server), 30000, 'It connected but did not answer. Accept the pairing request if there is one, close other apps that use the device, and try again.');
     if (generation !== this.generation) return;
     this.state.value = 'on';
     this.problem.value = null;
@@ -159,6 +159,7 @@ export abstract class BleLink {
 }
 
 function explain(e: Error): string {
+  if (/not paired|not authorized|authentication|encryption/i.test(e.message)) return 'This device wants to be paired first. Accept the pairing request, then connect again.';
   if (e.name === 'SecurityError') return 'The browser blocked Bluetooth for this page. Allow it in the site settings.';
   if (e.name === 'NetworkError') return 'The connection failed. Make sure no other app is using the device, then try again.';
   if (/adapter|not available|powered/i.test(e.message)) return 'Bluetooth is turned off. Turn it on and try again.';

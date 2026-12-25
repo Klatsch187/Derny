@@ -57,6 +57,10 @@ export class DemoTrainer implements Trainer {
     this.demand = { kind: 'power', watts };
   }
 
+  release() {
+    this.setGrade(0);
+  }
+
   setGrade(percent: number) {
     this.demand = { kind: 'grade', percent };
   }

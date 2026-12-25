@@ -27,6 +27,8 @@ export interface Trainer extends Device {
   onReading(fn: (r: TrainerReading) => void): () => void;
   setPower(watts: number): void;
   setGrade(percent: number): void;
+  /** Lets the wheel roll freely and leaves the trainer to other apps. */
+  release(): void;
 }
 
 export interface HeartStrap extends Device {
