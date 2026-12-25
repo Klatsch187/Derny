@@ -91,7 +91,7 @@ In your browser, on your device. Nothing is sent anywhere unless you set up one 
 - **Training log on GitHub** (Settings): one commit per ride in a repository of your own, and the way to share data between phone and laptop. Derny refuses public repositories, because rides contain health data. It needs a fine-grained token that can only read and write the contents of that one repository. The token is stored in your browser.
 - **Backup file** (Settings): everything in one file.
 
-Clearing the browser's site data deletes your rides, so use one of the two.
+Clearing the browser's site data deletes your rides, so use one of the two. The data also belongs to the address: `localhost:4173` and a published version don't share it. Both ways move it from one to the other.
 
 ## How the numbers are made
 

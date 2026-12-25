@@ -44,4 +44,6 @@ export default defineConfig({
   base: './',
   plugins: [preact(), licenses(), offline()],
   build: { target: 'es2022' },
+  // Rides are stored per address, so this must never move to another port by itself.
+  preview: { host: '127.0.0.1', port: 4173, strictPort: true },
 });
