@@ -292,8 +292,9 @@
 }
 .device {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   min-height: 66px;
   padding-block: 9px;
 }
@@ -311,19 +312,38 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-@container (max-width: 290px) {
-  .device-icon {
-    display: none;
-  }
-  .ready {
-    gap: 10px;
-  }
-}
+
 .device-text span {
   font-size: 14.5px;
 }
 .device-icon {
   flex: none;
+}
+.device-problem {
+  flex-basis: 100%;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* The smallest phones: every line has to count. */
+@container (max-width: 290px) {
+  .ready {
+    gap: 8px;
+  }
+  .ready-name {
+    font-size: 28px;
+  }
+  .ready-go {
+    min-height: 52px;
+  }
+  .device {
+    min-height: 58px;
+    padding-block: 6px;
+  }
+  .device-icon {
+    display: none;
+  }
 }
 
 /* ---------- below the track ---------- */

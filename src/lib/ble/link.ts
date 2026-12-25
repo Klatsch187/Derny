@@ -53,8 +53,8 @@ export abstract class BleLink {
     } catch (e) {
       this.state.value = before === 'on' ? 'on' : 'off';
       const err = e as DOMException;
-      // NotFoundError covers both "cancelled" and "nothing found"; the picker already said so.
-      if (err.name !== 'NotFoundError' && err.name !== 'AbortError') this.problem.value = explain(err);
+      // Browsers use NotFoundError for a closed picker, but also when Bluetooth is off or not allowed.
+      if (err.name !== 'AbortError' && !/cancel/i.test(err.message)) this.problem.value = explain(err);
       return false;
     }
     if (this.device && this.device !== device) this.drop();
@@ -160,8 +160,10 @@ export abstract class BleLink {
 
 function explain(e: Error): string {
   if (/not paired|not authorized|authentication|encryption/i.test(e.message)) return 'This device wants to be paired first. Accept the pairing request, then connect again.';
+  if (/adapter|low energy|powered/i.test(e.message)) return 'Bluetooth is off. Turn it on and try again.';
+  if (/denied|permission to scan/i.test(e.message)) return 'The browser may not look for devices. Allow it in the system settings, on Android under Nearby devices.';
+  if (/disabled/i.test(e.message)) return 'Bluetooth for web pages is switched off in this browser.';
   if (e.name === 'SecurityError') return 'The browser blocked Bluetooth for this page. Allow it in the site settings.';
   if (e.name === 'NetworkError') return 'The connection failed. Make sure no other app is using the device, then try again.';
-  if (/adapter|not available|powered/i.test(e.message)) return 'Bluetooth is turned off. Turn it on and try again.';
   return e.message || 'The connection failed. Try again.';
 }

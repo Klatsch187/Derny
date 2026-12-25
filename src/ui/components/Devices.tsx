@@ -21,7 +21,7 @@ function Row({ icon, title, device, live, connect }: { icon: ComponentChildren; 
       <span class="device-icon">{icon}</span>
       <div class="device-text">
         <b>{on ? device.name.value : title}</b>
-        <span>{device.problem.value ?? ((state === 'on' || state === 'off') && live ? live : WORDS[state])}</span>
+        <span>{(state === 'on' || state === 'off') && live ? live : WORDS[state]}</span>
       </div>
       {on ? (
         <button class="link small" onClick={() => (usingDemo.value ? stopDemo() : device.disconnect())}>
@@ -31,6 +31,11 @@ function Row({ icon, title, device, live, connect }: { icon: ComponentChildren; 
         <button class="btn btn-ink btn-small" disabled={busy} onClick={connect}>
           Connect
         </button>
+      )}
+      {device.problem.value && (
+        <p class="device-problem" role="alert">
+          {device.problem.value}
+        </p>
       )}
     </div>
   );

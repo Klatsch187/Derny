@@ -197,11 +197,16 @@ test('takes cadence from the crank data when the trainer leaves it out', async (
   await expect(page.locator('.now-body')).toContainText('80rpm');
 });
 
-test('explains when another app holds the trainer, and cancelling the picker is fine', async ({ app: page }) => {
+test('explains why it cannot connect, and cancelling the picker is fine', async ({ app: page }) => {
   await page.getByRole('button', { name: 'Ride this' }).click();
   await page.evaluate(() => (window.fake.cancelNext = true));
   await connect(page, 'KICKR');
   await expect(page.locator('.device').first()).toContainText('Not connected');
+
+  await page.evaluate(() => (window.fake.turnedOff = true));
+  await connect(page, 'KICKR');
+  await expect(page.locator('.device').first()).toContainText('Bluetooth is off');
+  await page.evaluate(() => (window.fake.turnedOff = false));
 
   await page.evaluate(() => (window.fake.kickr.refuseControl = true));
   await connect(page, 'KICKR');

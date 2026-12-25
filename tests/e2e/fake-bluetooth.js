@@ -191,6 +191,7 @@
     strap,
     requests: [],
     cancelNext: false,
+    turnedOff: false, // Bluetooth on the phone or laptop itself
     pedal(rpm = 90) {
       kickr.legs = { on: true, rpm };
     },
@@ -205,6 +206,7 @@
       async requestDevice(options) {
         window.fake.requests.push(JSON.parse(JSON.stringify(options)));
         if (!navigator.userActivation.isActive) throw err('SecurityError', "Failed to execute 'requestDevice' on 'Bluetooth': Must be handling a user gesture to show a permission request.");
+        if (window.fake.turnedOff) throw err('NotFoundError', 'Bluetooth adapter not available.');
         await wait(60);
         if (window.fake.cancelNext) {
           window.fake.cancelNext = false;

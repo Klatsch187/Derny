@@ -5,6 +5,7 @@ export interface FakeDevices {
   strap: { bpm: number; swing: number; lose(): void; outOfRange: boolean };
   requests: RequestDeviceOptions[];
   cancelNext: boolean;
+  turnedOff: boolean;
   pedal(rpm?: number): void;
   stop(): void;
 }
