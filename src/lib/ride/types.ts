@@ -1,0 +1,65 @@
+import type { TestKind } from '../workout/types';
+import type { Pause, Streams } from './engine';
+
+export interface RideLap {
+  name: string;
+  zone: number; // 0 for free riding
+  start: number;
+  end: number;
+  target: number | null;
+  power: number | null;
+  cadence: number | null;
+  heart: number | null;
+}
+
+export interface RideSummary {
+  seconds: number;
+  power: number; // average
+  maxPower: number;
+  np: number;
+  intensity: number; // np / ftp
+  load: number;
+  kj: number;
+  kcal: number;
+  distance: number; // m, on a flat virtual road
+  cadence: number | null;
+  heart: number | null;
+  maxHeart: number | null;
+  powerZones: number[]; // seconds
+  heartZones: number[] | null; // seconds
+  peaks: Record<number, number>; // best average power by duration
+  onTarget: number | null; // share of targeted seconds held, 0–1
+  drift: number | null; // %
+  recovery: number | null; // bpm lost in the first minute after an effort
+  zone: number;
+  trace: number[]; // power, resampled for thumbnails
+}
+
+/** Everything about a ride except its second-by-second data. */
+export interface Ride {
+  id: string;
+  startedAt: number;
+  name: string;
+  workoutId: string | null;
+  workoutText: string | null;
+  test?: TestKind;
+  ftp: number;
+  maxHr: number;
+  weight: number;
+  demo: boolean;
+  laps: RideLap[];
+  pauses: Pause[];
+  summary: RideSummary;
+  effort?: number; // 1–10, how hard it felt
+  note?: string;
+  updatedAt: number;
+  deleted?: boolean;
+}
+
+export interface RideData {
+  id: string;
+  streams: Streams;
+  /** Beat-to-beat intervals in ms, and how many of them fall into each second. */
+  rr?: number[];
+  rrCount?: number[];
+}

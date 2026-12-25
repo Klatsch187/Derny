@@ -1,0 +1,33 @@
+{
+  "name": "derny",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Indoor training app for the Wahoo KICKR: runs my workouts over Bluetooth and tracks rides and health metrics",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "node tests/e2e/run.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/anybody": "^6.0.0",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@preact/signals": "^2.12.0",
+    "idb": "^8.0.4",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@garmin/fitsdk": "^21.223.0",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/web-bluetooth": "^0.0.22",
+    "fake-indexeddb": "^6.2.9",
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
