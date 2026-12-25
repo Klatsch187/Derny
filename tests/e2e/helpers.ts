@@ -26,6 +26,8 @@ export const test = base.extend<{ app: Page }>({
     await page.clock.install({ time: new Date('2026-12-26T18:00:00') });
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Ride this' })).toBeVisible();
+    // From here on time only moves when a test says so, which makes every run the same.
+    await page.clock.pauseAt(new Date('2026-12-26T18:01:00'));
     await use(page);
     expect(problems).toEqual([]);
   },
@@ -50,4 +52,13 @@ export async function connect(page: Page, which: 'KICKR' | 'Heart rate') {
   const row = page.locator('.device', { hasText: which }).first();
   await row.getByRole('button', { name: 'Connect' }).click();
   await seconds(page, 1.5);
+}
+
+/** Ends the ride and keeps it. The sheet opens with the next frame, so a moment has to pass. */
+export async function endAndSave(page: Page) {
+  await page.getByRole('button', { name: 'End ride' }).last().click();
+  await seconds(page, 0.1);
+  await page.getByRole('button', { name: 'End and save' }).click();
+  await expect(page.getByRole('button', { name: 'Save .fit' })).toBeVisible();
+  await seconds(page, 0.1);
 }

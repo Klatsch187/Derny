@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { Decoder, Stream } from '@garmin/fitsdk';
-import { connect, expect, seconds, targets, test, writeWorkout } from './helpers';
+import { connect, endAndSave, expect, seconds, targets, test, writeWorkout } from './helpers';
 
 const WORKOUT = '1m 50%\n2x 1m 100% @95 "Go", 30s 50%\n1m 50-40%'; // 5 minutes; FTP is 200 W
 
@@ -39,7 +39,7 @@ test('rides a custom workout on the KICKR from start to file export', async ({ a
   await seconds(page, 25);
   await expect(page.locator('.now-step')).toHaveText('Threshold1 of 2');
 
-  await seconds(page, 30);
+  await seconds(page, 35);
   expect((await targets(page)).at(-1)).toBe(100);
   await page.getByRole('button', { name: 'Harder' }).click();
   await seconds(page, 1);
@@ -48,8 +48,7 @@ test('rides a custom workout on the KICKR from start to file export', async ({ a
 
   await seconds(page, 185);
   await expect(page.getByText('Workout complete')).toBeVisible();
-  await page.getByRole('button', { name: 'End ride' }).last().click();
-  await page.getByRole('button', { name: 'End and save' }).click();
+  await endAndSave(page);
 
   await expect(page.getByRole('heading', { level: 1, name: 'Short one' })).toBeVisible();
   await expect(page.locator('.facts')).toContainText('120bpm average');
@@ -239,8 +238,7 @@ test('picks up a ride that was cut off', async ({ app: page }) => {
   await page.getByRole('button', { name: 'Resume' }).click();
   await seconds(page, 20);
   expect((await targets(page)).at(-1)).toBe(140);
-  await page.getByRole('button', { name: 'End ride' }).click();
-  await page.getByRole('button', { name: 'End and save' }).click();
+  await endAndSave(page);
   await expect(page.locator('.facts')).toContainText(/1:5\d ?ridden/);
   await page.goto('/#/');
   await expect(page.getByText('was cut off')).toBeHidden();
@@ -255,8 +253,7 @@ test('suggests a new FTP after a ramp test', async ({ app: page }) => {
   await seconds(page, 5 * 60 + 10 * 60 + 5); // stops in the minute at 300 W, after a full one at 280 W
   await page.evaluate(() => window.fake.stop());
   await seconds(page, 8);
-  await page.getByRole('button', { name: 'End ride' }).last().click();
-  await page.getByRole('button', { name: 'End and save' }).click();
+  await endAndSave(page);
   await expect(page.getByText(/This test puts your FTP at 21\d W/)).toBeVisible();
   await page.getByRole('button', { name: /^Use 21\d W$/ }).click();
   await expect(page.getByText('That is what Derny already uses.')).toBeVisible();

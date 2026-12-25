@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { FakeGitHub } from '../fake-github';
-import { connect, expect, seconds, test, writeWorkout } from './helpers';
+import { connect, endAndSave, expect, seconds, test, writeWorkout } from './helpers';
 
 /** A quick ride, so there is something to look at. */
 async function rideFor(page: Page, s: number) {
@@ -11,9 +11,7 @@ async function rideFor(page: Page, s: number) {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.evaluate(() => window.fake.pedal());
   await seconds(page, s);
-  await page.getByRole('button', { name: 'End ride' }).first().click();
-  await page.getByRole('button', { name: 'End and save' }).click();
-  await expect(page.getByRole('button', { name: 'Save .fit' })).toBeVisible();
+  await endAndSave(page);
 }
 
 test('measures HRV and resting heart rate in the morning check', async ({ app: page }) => {
@@ -191,9 +189,7 @@ for (const [name, width, height] of [
     await expect(page.locator('.now-next')).toBeInViewport({ ratio: 1 });
     await page.getByRole('button', { name: 'Pause' }).click();
     await fits('paused');
-    await page.getByRole('button', { name: 'End ride' }).last().click();
-    await page.getByRole('button', { name: 'End and save' }).click();
-    await expect(page.getByRole('button', { name: 'Save .fit' })).toBeVisible();
+    await endAndSave(page);
     await fits('ride detail');
   });
 }
