@@ -1,0 +1,13 @@
+ready
+KICKR CORE 2 A1B2: connected
+TICKR 9F: connected
+KICKR CORE 2 A1B2: disconnected
+KICKR CORE 2 A1B2: connected
+WARNING:bumble.gatt_client:!!! received indication with no subscriber
+WARNING:bumble.gatt_client:!!! received indication with no subscriber
+KICKR CORE 2 A1B2: disconnected
+TICKR 9F: disconnected
+KICKR CORE 2 A1B2: connected
+TICKR 9F: connected
+KICKR CORE 2 A1B2: disconnected
+TICKR 9F: disconnected
