@@ -19,7 +19,8 @@ export const test = base.extend<{ app: Page }>({
   app: async ({ page }, use) => {
     const problems: string[] = [];
     page.on('pageerror', (e) => problems.push(e.message));
-    page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+    // GitHub answers 409 for a repository that is still empty; the browser logs that by itself.
+    page.on('console', (m) => m.type() === 'error' && !m.text().includes('status of 409') && problems.push(m.text()));
     await page.addInitScript({ path: 'tests/e2e/fake-bluetooth.js' });
     await page.clock.install({ time: new Date('2026-12-26T18:00:00') });
     await page.goto('/');
@@ -44,7 +45,7 @@ export async function writeWorkout(page: Page, name: string, text: string) {
 }
 
 /** Taps Connect in a device row and lets the connection settle. */
-export async function connect(page: Page, which: 'KICKR' | 'Heart rate strap') {
+export async function connect(page: Page, which: 'KICKR' | 'Heart rate') {
   const row = page.locator('.device', { hasText: which }).first();
   await row.getByRole('button', { name: 'Connect' }).click();
   await seconds(page, 1.5);

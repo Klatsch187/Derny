@@ -155,9 +155,10 @@ export function FormChart({ curve }: { curve: FormDay[] }) {
   const gap = 34;
   const max = Math.max(20, ...curve.map((c) => Math.max(c.fitness, c.fatigue))) * 1.08;
   const y = (v: number) => h1 - (v / max) * h1;
-  const reach = Math.max(15, ...curve.map((c) => Math.abs(c.form))) * 1.05;
-  const mid = h1 + gap + h2 / 2;
-  const z = (v: number) => mid - (v / reach) * (h2 / 2);
+  const above = Math.max(4, ...curve.map((c) => c.form));
+  const below = Math.max(12, ...curve.map((c) => -c.form));
+  const mid = h1 + gap + (above / (above + below)) * h2;
+  const z = (v: number) => mid - (v / (above + below)) * h2;
   const bar = Math.max(1, Math.min(10, plot / n - 1.5));
   // Keep the two names apart when the lines end close together.
   const end = curve[n - 1]!;

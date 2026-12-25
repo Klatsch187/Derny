@@ -1,0 +1,199 @@
+import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+import { FakeGitHub } from '../fake-github';
+import { connect, expect, seconds, test, writeWorkout } from './helpers';
+
+/** A quick ride, so there is something to look at. */
+async function rideFor(page: Page, s: number) {
+  await page.goto('/#/');
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  if (await page.getByRole('button', { name: 'Start', exact: true }).isDisabled()) await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal());
+  await seconds(page, s);
+  await page.getByRole('button', { name: 'End ride' }).first().click();
+  await page.getByRole('button', { name: 'End and save' }).click();
+  await expect(page.getByRole('button', { name: 'Save .fit' })).toBeVisible();
+}
+
+test('measures HRV and resting heart rate in the morning check', async ({ app: page }) => {
+  await page.goto('/#/health/check');
+  await expect(page.getByRole('button', { name: 'Start' })).toBeDisabled();
+  await connect(page, 'Heart rate');
+  await page.evaluate(() => {
+    window.fake.strap.bpm = 52;
+    window.fake.strap.swing = 24; // neighbouring beats differ by 48 ms
+  });
+  await seconds(page, 2);
+  await page.getByRole('button', { name: 'Start' }).click();
+  await seconds(page, 10);
+  await expect(page.getByText('Settle in')).toBeVisible();
+  await seconds(page, 60);
+  await expect(page.getByText('52 bpm')).toBeVisible();
+  await seconds(page, 70);
+  await expect(page.getByText('48 ms')).toBeVisible();
+  await expect(page.getByText('HRV, at 52 beats per minute')).toBeVisible();
+  await page.getByRole('button', { name: 'Save for today' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Health' })).toBeVisible();
+  await expect(page.locator('.chart', { hasText: 'Heart rate variability' })).toContainText('48');
+  await expect(page.locator('.chart', { hasText: 'Resting heart rate' })).toContainText('52');
+});
+
+test('does not trust a morning check with gaps', async ({ app: page }) => {
+  await page.goto('/#/health/check');
+  await connect(page, 'Heart rate');
+  await seconds(page, 2);
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.evaluate(() => (window.fake.strap.swing = 400)); // jumps no heart makes
+  await seconds(page, 140);
+  await expect(page.getByText('Not clean')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save for today' })).toBeHidden();
+});
+
+test('imports a Zwift workout, edits it by tapping and exports it again', async ({ app: page }) => {
+  const zwo = `<?xml version="1.0"?><workout_file><name>From Zwift</name><description>Two &amp; a half</description><workout>
+    <Warmup Duration="600" PowerLow="0.45" PowerHigh="0.75"/><IntervalsT Repeat="3" OnDuration="60" OffDuration="60" OnPower="1.2" OffPower="0.5"/>
+    <SteadyState Duration="300" Power="0.9"/><Cooldown Duration="300" PowerLow="0.6" PowerHigh="0.4"/></workout></workout_file>`;
+  await page.goto('/#/workouts');
+  await page.locator('input[type=file]').setInputFiles({ name: 'a.zwo', mimeType: 'application/xml', buffer: Buffer.from(zwo) });
+  await expect(page.getByRole('heading', { level: 1, name: 'From Zwift' })).toBeVisible();
+  await page.getByRole('link', { name: 'Edit' }).click();
+  const text = page.getByLabel('Workout steps, one per line');
+  await expect(text).toHaveValue('10m 45-75%\n3x 1m 120%, 1m 50%\n5m 90%\n5m 60-40%');
+
+  await page.locator('.editor-profile svg rect').nth(1).click();
+  await expect(page.getByText('Step 2 of 9')).toBeVisible();
+  await page.getByRole('button', { name: 'More: rounds' }).click();
+  await page.getByRole('button', { name: 'More: power' }).click();
+  await expect(text).toHaveValue('10m 45-75%\n4x 1m 121%, 1m 50%\n5m 90%\n5m 60-40%');
+
+  await text.fill('10m 45-75%\n4x 1m hard');
+  await expect(page.locator('#text-problem')).toContainText('Line 2');
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await text.fill('10m 45-75%\n4x 1m 121%, 1m 50%');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export .zwo' }).click()]);
+  const exported = readFileSync(await d.path(), 'utf8');
+  expect(exported.match(/<SteadyState Duration="60" Power="1.210"\/>/g)).toHaveLength(4);
+  expect(exported).toContain('<Warmup Duration="600" PowerLow="0.450" PowerHigh="0.750"/>');
+});
+
+test('keeps a workout that was not saved yet, and brings back a deleted one', async ({ app: page }) => {
+  await page.goto('/#/workouts/new');
+  await page.getByLabel('Workout steps, one per line').fill('7m 77%');
+  await page.goto('/#/history');
+  await page.getByRole('button', { name: 'Go back' }).click();
+  await expect(page.getByLabel('Workout steps, one per line')).toHaveValue('7m 77%');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tempo 7' })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.locator('.rows').getByText('Tempo 7')).toBeHidden();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.rows').getByText('Tempo 7')).toBeVisible();
+});
+
+test('commits rides to a private repository, and refuses a public one', async ({ app: page }) => {
+  const gh = new FakeGitHub();
+  await page.route('https://api.github.com/**', async (route) => {
+    const q = route.request();
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    if (q.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    expect(await q.headerValue('authorization')).toBe('Bearer test-token');
+    const r = await gh.fetch(q.url(), { method: q.method(), body: q.postData() });
+    return route.fulfill({ status: r.status, headers: cors, contentType: 'application/json', body: await r.text() });
+  });
+  await writeWorkout(page, 'Logged', '5m 60%');
+  await rideFor(page, 40);
+
+  await page.goto('/#/settings');
+  await page.getByLabel('Repository').fill('https://github.com/me/log');
+  await page.getByLabel('Token').fill('test-token');
+  gh.isPrivate = false;
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('This repository is public');
+  expect(gh.commits).toEqual([]);
+
+  gh.isPrivate = true;
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByText('Every ride becomes a commit in')).toBeVisible();
+  await expect(page.getByText('Last saved')).toBeVisible();
+  expect(gh.commits).toContainEqual(expect.stringMatching(/^Ride: Logged, 1 min, \d+ W average, load \d+$/));
+
+  await rideFor(page, 30);
+  await seconds(page, 2);
+  await expect.poll(() => gh.commits.filter((c) => c.startsWith('Ride:')).length).toBe(2);
+});
+
+test('saves everything to a file and restores it', async ({ app: page, browser }) => {
+  await writeWorkout(page, 'Mine', '5m 60%');
+  await rideFor(page, 40);
+  await page.goto('/#/settings');
+  const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save backup' }).click()]);
+  expect(d.suggestedFilename()).toBe('derny-2026-12-26.json');
+  const other = await browser.newPage({ baseURL: 'http://localhost:4173' });
+  await other.goto('/#/settings');
+  await other.locator('input[type=file]').setInputFiles(await d.path());
+  await expect(other.getByText('Added 1 ride, 1 workout and')).toBeVisible();
+  await other.goto('/#/history');
+  await expect(other.locator('.row')).toHaveCount(1);
+  await other.locator('.row').click();
+  await expect(other.getByRole('button', { name: 'Save .fit' })).toBeVisible();
+  await other.close();
+});
+
+test('opens without a connection', async ({ app: page, context }) => {
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(1);
+  await page.reload();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Ride this' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const fonts = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family));
+  expect(fonts.join()).toContain('Anybody');
+  expect(fonts.join()).toContain('Instrument Sans');
+  await rideFor(page, 20);
+});
+
+for (const [name, width, height] of [
+  ['small phone', 360, 640],
+  ['phone', 412, 892],
+  ['phone on its side', 892, 412],
+  ['laptop', 1280, 720],
+] as const) {
+  test(`fits on a ${name}`, async ({ app: page }) => {
+    await page.setViewportSize({ width, height });
+    const fits = async (where: string) => {
+      await page.waitForTimeout(50);
+      const { over, culprits } = await page.evaluate(() => {
+        const w = document.documentElement.clientWidth;
+        const culprits = [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > w + 1 && !e.closest('.sr, svg, .table-scroll, .textpane')).map((e) => e.className || e.tagName);
+        return { over: document.documentElement.scrollWidth - w, culprits: culprits.slice(0, 5) };
+      });
+      expect.soft(over, `${where}: ${culprits.join(', ')}`).toBeLessThanOrEqual(0);
+    };
+    for (const p of ['/', '/workouts', '/workouts/over-unders', '/workouts/new', '/history', '/health', '/health/check', '/settings']) {
+      await page.goto(`/#${p}`);
+      await fits(p);
+    }
+    await page.goto('/#/');
+    await page.getByRole('button', { name: 'Ride this' }).click();
+    await fits('ready');
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeInViewport({ ratio: 1 });
+    await connect(page, 'KICKR');
+    await connect(page, 'Heart rate');
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.evaluate(() => window.fake.pedal());
+    await seconds(page, 20);
+    await fits('riding');
+    for (const b of ['Pause', 'Harder', 'Skip to the next step']) await expect(page.getByRole('button', { name: b })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.now-next')).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await fits('paused');
+    await page.getByRole('button', { name: 'End ride' }).last().click();
+    await page.getByRole('button', { name: 'End and save' }).click();
+    await expect(page.getByRole('button', { name: 'Save .fit' })).toBeVisible();
+    await fits('ride detail');
+  });
+}

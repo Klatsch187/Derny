@@ -20,8 +20,28 @@ function offline(): Plugin {
   };
 }
 
+/** Writes licenses.txt for the libraries and fonts that are part of the build. */
+function licenses(): Plugin {
+  return {
+    name: 'derny-licenses',
+    apply: 'build',
+    generateBundle() {
+      const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as { dependencies: Record<string, string> };
+      const parts = Object.keys(dependencies)
+        .sort()
+        .map((name) => {
+          const dir = `node_modules/${name}`;
+          const file = readdirSync(dir).find((f) => /^licen[sc]e/i.test(f));
+          const { version, license } = JSON.parse(readFileSync(`${dir}/package.json`, 'utf8')) as { version: string; license: string };
+          return `${name} ${version} (${license})\n\n${file ? readFileSync(`${dir}/${file}`, 'utf8').trim() : ''}`;
+        });
+      this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: `${parts.join(`\n\n${'-'.repeat(72)}\n\n`)}\n` });
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [preact(), offline()],
+  plugins: [preact(), licenses(), offline()],
   build: { target: 'es2022' },
 });

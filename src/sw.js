@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches
       .open(CACHE)
-      .then((c) => c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true }))
+      .then((c) => c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true, ignoreVary: true }))
       .then((hit) => hit ?? fetch(e.request)),
   );
 });

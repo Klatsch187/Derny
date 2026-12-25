@@ -183,7 +183,7 @@ function ThisWeek() {
       </ol>
       <p class="soft">
         {seconds ? `${hours(seconds)} ridden, load ${load}.` : 'No rides yet.'}
-        {f && enough && ` Form ${signed(Math.round(f.form))}: ${formWords(f.form)}.`}
+        {f && enough && ` Form\u00a0${signed(Math.round(f.form))}: ${formWords(f.form)}.`}
       </p>
     </section>
   );

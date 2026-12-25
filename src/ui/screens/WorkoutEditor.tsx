@@ -137,11 +137,7 @@ export function WorkoutEditor({ id }: { id: string | null }) {
       </div>
 
       <div class="editor-side">
-        {current && program ? (
-          <Inspector key={selected} program={program} segment={current} apply={apply} count={segments.length} onClose={() => setSelected(null)} />
-        ) : (
-          <Help />
-        )}
+        {current && program && <Inspector key={selected} program={program} segment={current} apply={apply} count={segments.length} onClose={() => setSelected(null)} />}
         <label class="field">
           <span>Name</span>
           <input class="input" value={work.name} placeholder={stats ? suggestName(segments, ftp) : 'Name'} maxLength={60} onInput={(e) => patch({ name: e.currentTarget.value })} />
@@ -150,6 +146,7 @@ export function WorkoutEditor({ id }: { id: string | null }) {
           <span>Description</span>
           <textarea class="input" rows={2} value={work.description} placeholder="What is it for?" onInput={(e) => patch({ description: e.currentTarget.value })} />
         </label>
+        {!current && <Help />}
       </div>
     </form>
   );

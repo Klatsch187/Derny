@@ -79,7 +79,7 @@
 .now-power {
   display: grid;
   justify-items: center;
-  gap: 1.1cqh;
+  gap: 1.9cqh;
   width: 100%;
 }
 .now-big {
@@ -246,7 +246,9 @@
   font-weight: 500;
 }
 .ready > .devices {
-  margin-block: 2cqh;
+  /* The rows sit where the infield is widest, so they may use the space the title can't. */
+  width: calc(100% + 7cqw);
+  margin-block: 1.6cqh;
 }
 .devices > p {
   text-align: center;
@@ -258,6 +260,28 @@
 }
 .ready .btn-ink:disabled {
   opacity: 0.4;
+}
+/* A phone on its side: what and go on the left, devices on the right. */
+@container (min-aspect-ratio: 7 / 5) and (max-height: 360px) {
+  .ready {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 5cqw;
+    row-gap: 10px;
+    padding: 12px 7cqw;
+  }
+  .ready > .devices {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: center;
+    width: 100%;
+    margin: 0;
+  }
+  .ready > :not(.devices) {
+    grid-column: 1;
+  }
+  .ready-go {
+    min-height: 54px;
+  }
 }
 
 .devices {
@@ -281,6 +305,19 @@
   min-width: 0;
   display: grid;
   line-height: 1.3;
+}
+.device-text b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 290px) {
+  .device-icon {
+    display: none;
+  }
+  .ready {
+    gap: 10px;
+  }
 }
 .device-text span {
   font-size: 14.5px;

@@ -14,6 +14,11 @@ export function toast(text: string, action?: Toast['action']) {
   timer = setTimeout(() => (current.value = null), action ? 7000 : 3500);
 }
 
+export function clearToast() {
+  clearTimeout(timer);
+  current.value = null;
+}
+
 export function ToastHost() {
   const t = current.value;
   return (

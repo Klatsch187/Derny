@@ -112,7 +112,7 @@ export class GitHubSync {
 
   /** Makes sure the repository exists, is private and can be written to. */
   async check(): Promise<void> {
-    if (!/^[\w.-]+\/[\w.-]+$/.test(this.config.repo)) throw new SyncError('Write the repository as owner/name, for example klatsch187/training-log.');
+    if (!/^[\w.-]+\/[\w.-]+$/.test(this.config.repo)) throw new SyncError('Write the repository as owner/name, for example yourname/training-log.');
     const res = await this.call('');
     if (res.status === 404) throw new SyncError("GitHub can't find this repository, or the token has no access to it.");
     if (!res.ok) throw new SyncError(`GitHub answered with an error (${res.status}).`);

@@ -16,7 +16,7 @@ import { clock, minutes } from '../format';
 import { useKeys, useSize } from '../hooks';
 import { IconBack, IconClose, IconMinus, IconPause, IconPlay, IconPlus, IconPopOut, IconSkip, IconSound } from '../icons';
 import { go } from '../router';
-import { toast } from '../toast';
+import { clearToast, toast } from '../toast';
 
 /** How long a step takes, the way you'd say it. */
 const span = (s: number) => (s % 60 === 0 && s >= 60 ? `${s / 60} min` : s < 60 ? `${s} s` : clock(s));
@@ -38,6 +38,7 @@ export function RideScreen({ session: s }: { session: RideSession }) {
 
   useEffect(() => {
     document.body.classList.add('riding');
+    clearToast();
     return () => document.body.classList.remove('riding');
   }, []);
 
@@ -273,7 +274,9 @@ function Now({ s }: { s: RideSession }) {
   return (
     <div class="now">
       <p class="now-step">
-        {s.message.value ?? (
+        {s.message.value ? (
+          <b>{s.message.value}</b>
+        ) : (
           <>
             <b>{seg ? segmentName(seg, s.segments, s.ftp) : 'Workout complete'}</b>
             {seg?.reps && (
@@ -410,13 +413,10 @@ interface PictureInPicture {
 async function popOut(s: RideSession) {
   const api = (window as unknown as { documentPictureInPicture: PictureInPicture }).documentPictureInPicture;
   const w = await api.requestWindow({ width: 340, height: 210 });
-  for (const sheet of Array.from(document.styleSheets)) {
-    const css = Array.from(sheet.cssRules)
-      .map((r) => r.cssText)
-      .join('\n');
-    const el = w.document.createElement('style');
-    el.textContent = css;
-    w.document.head.append(el);
+  for (const el of document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>('link[rel=stylesheet], style')) {
+    const copy = el.cloneNode(true) as typeof el;
+    if (copy instanceof HTMLLinkElement) copy.href = (el as HTMLLinkElement).href; // absolute, so fonts are found too
+    w.document.head.append(copy);
   }
   const root = w.document.createElement('div');
   w.document.body.append(root);

@@ -30,6 +30,7 @@
   color: var(--ink);
   container-type: size;
   isolation: isolate;
+  transition: color 0.2s 0.2s; /* the words change colour as the flood reaches them */
 }
 .infield[data-dim] {
   color: var(--chalk);
@@ -39,7 +40,8 @@
   inset: 0;
   z-index: -1;
   background: var(--flood);
-  animation: flood 0.75s cubic-bezier(0.3, 0, 0.2, 1) both;
+  /* Not kept after its end: the infield may have changed size since the circle was placed. */
+  animation: flood 0.75s cubic-bezier(0.3, 0, 0.2, 1) backwards;
 }
 @keyframes flood {
   from {

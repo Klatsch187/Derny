@@ -9,7 +9,7 @@ test('rides a custom workout on the KICKR from start to file export', async ({ a
   await page.getByRole('button', { name: 'Ride this' }).click();
   await connect(page, 'KICKR');
   await expect(page.getByText('KICKR CORE 2 A1B2')).toBeVisible();
-  await connect(page, 'Heart rate strap');
+  await connect(page, 'Heart rate');
   await expect(page.getByText('60 bpm, battery 77%')).toBeVisible();
 
   // Trainer handshake: request control, then start.

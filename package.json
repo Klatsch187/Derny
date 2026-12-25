@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Indoor training app for the Wahoo KICKR: runs my workouts over Bluetooth and tracks rides and health metrics",
   "scripts": {
+    "start": "vite build && vite preview --port 4173 --open",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173",

@@ -110,7 +110,7 @@ export function RideDetail({ id }: { id: string }) {
           {s.heart && <Fact value={s.heart} label="bpm average" />}
           {s.maxHeart && <Fact value={s.maxHeart} label="bpm highest" />}
           <Fact value={s.kcal} label="kcal" />
-          <Fact value={one(s.distance / 1000)} label="km on a flat road" />
+          <Fact value={one(s.distance / 1000)} label="km on the flat" />
         </dl>
         <Reading ride={ride} />
       </div>
@@ -241,9 +241,9 @@ function Laps({ ride }: { ride: Ride }) {
             <th>Step</th>
             <th>Time</th>
             <th>Target</th>
-            <th>Power</th>
-            {heart && <th>Heart</th>}
-            <th>Cadence</th>
+            <th>Watts</th>
+            {heart && <th>bpm</th>}
+            <th>rpm</th>
           </tr>
         </thead>
         <tbody>

@@ -36,6 +36,7 @@ function Row({ icon, title, device, live, connect }: { icon: ComponentChildren; 
   );
 }
 
+const isLinux = () => /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) && /Chrome/.test(navigator.userAgent);
 const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /** Trainer and strap, with their state and a way to connect them. */
@@ -51,7 +52,9 @@ export function Devices({ only }: { only?: 'strap' }) {
             ? 'Bluetooth only works on a secure page. Open Derny over https, or on localhost.'
             : isApple()
               ? "Browsers on iPhone and iPad can't use Bluetooth. Open Derny in the free Bluefy app instead, or in Chrome on a computer."
-              : "This browser can't use Bluetooth. Open Derny in Chrome or Edge on Android, Windows or a Mac."}
+              : isLinux()
+                ? 'Chrome on Linux keeps Bluetooth switched off. Open chrome://flags/#enable-experimental-web-platform-features, enable it and restart Chrome.'
+                : "This browser can't use Bluetooth. Open Derny in Chrome on Android, or in Chrome or Edge on Windows or a Mac."}
         </p>
       </div>
     );
@@ -69,7 +72,7 @@ export function Devices({ only }: { only?: 'strap' }) {
       )}
       <Row
         icon={<IconHeart />}
-        title="Heart rate strap"
+        title="Heart rate"
         device={s}
         live={s.bpm.value ? `${s.bpm.value} bpm${s.battery.value !== null ? `, battery ${s.battery.value}%` : ''}` : heartRate.value && only !== 'strap' ? `${heartRate.value} bpm, passed on by the trainer` : null}
         connect={() => void connectStrap()}
