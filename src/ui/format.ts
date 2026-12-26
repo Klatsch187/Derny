@@ -28,7 +28,7 @@ const DATE = fmt({ day: 'numeric', month: 'short' });
 const TIME = fmt({ hour: '2-digit', minute: '2-digit' });
 
 export const day = (t: number | string) => DAY.format(typeof t === 'string' ? parse(t) : t).replace(',', '');
-export const longDay = (t: number) => DAY_LONG.format(t);
+export const longDay = (t: number | string) => DAY_LONG.format(typeof t === 'string' ? parse(t) : t);
 export const date = (t: number | string) => DATE.format(typeof t === 'string' ? parse(t) : t);
 export const time = (t: number) => TIME.format(t);
 

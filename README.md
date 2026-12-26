@@ -1,6 +1,6 @@
 # Derny
 
-Runs your own workouts on a Wahoo KICKR over Bluetooth, and keeps track of your rides and your health.
+Runs your own workouts on a Wahoo KICKR over Bluetooth, plans your training for a goal like an Ironman, and keeps track of your rides and your health.
 
 A derny is the little motorbike that paces riders around a velodrome. Here the workout is the lap: every step is a block on the track, its height is the power, its colour is the zone, and the infield turns the colour of what you are doing right now.
 
@@ -14,6 +14,7 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 
 ## What it does
 
+- Plans your weeks for a goal: a triathlon from sprint to Ironman, a long ride, a higher FTP or getting fit ([more](#training-plans))
 - Controls the trainer's resistance (ERG mode) from workouts you write in a few lines of text
 - Imports `.zwo`, `.erg` and `.mrc` files, exports `.zwo`
 - Shows time, power, target, cadence and heart rate large enough to read from the saddle
@@ -75,6 +76,22 @@ On a laptop you can put the numbers in a small window too, and use the keyboard:
 
 There is a demo trainer on the start screen if you want to look around without a bike.
 
+## Training plans
+
+![Week 12 of an Ironman plan on a laptop, with sample data](docs/plan.png)
+
+Open "Plan" and pick a goal. Derny asks for the date, the time you have on each day of the week and what you trained lately. Then it
+
+- says honestly whether that fits, and what would help if it doesn't: more time, a later date or a smaller goal,
+- recommends one of three plans (steady, easy or hard, short and sharp) and shows the season, the first week and the biggest one before you decide,
+- puts every ride, run, swim and strength session on a day, with the reason for it.
+
+Today's ride waits on the start screen and is ticked off when you have ridden it. Swims, runs, strength and rides outside you tick off yourself; they count towards your fitness as well. You can move a session, make it easier or leave it out. If you miss a lot, Derny offers to plan the rest again from where you are. When your morning check says you are tired, it offers an easy day instead of a hard one. A calendar file puts the plan into any calendar app.
+
+The rules, in short: hours grow by about a tenth a week, every fourth week is lighter, 80 to 90 percent of the time is easy in most plans, the long run never grows by more than a tenth, and the hours come down by about half before the event. "How Derny plans" in the app explains them and links the studies behind them. [`tests/unit/plan.test.ts`](tests/unit/plan.test.ts) checks them for hundreds of made-up riders.
+
+A plan is no substitute for a doctor. See one first if you have a heart, kidney or metabolic condition, or get chest pain, dizziness or unusual shortness of breath when you train.
+
 ## Writing workouts
 
 One step per line. Tap a block in the profile to adjust it without typing.
@@ -95,7 +112,7 @@ Times can be written as `90s`, `1m30s`, `1:30` or `1h`.
 
 In the app or the browser, on your device. No ride leaves it unless you use one of these:
 
-- **Training log on GitHub** (Settings): one commit per ride in a repository of your own, and the way to share data between phone and laptop. Derny refuses public repositories, because rides contain health data. It needs a fine-grained token that can only read and write the contents of that one repository. The token is stored on your device.
+- **Training log on GitHub** (Settings): one commit per ride in a repository of your own, with your plan and everything else next to it, and the way to share data between phone and laptop. Derny refuses public repositories, because rides contain health data. It needs a fine-grained token that can only read and write the contents of that one repository. The token is stored on your device.
 - **Backup file** (Settings): everything in one file.
 
 Uninstalling the app or clearing the browser's site data deletes your rides, so use one of the two. The app, the website and `localhost` each keep their own data. Both ways move it from one to the other.
@@ -106,7 +123,7 @@ The Android app leaves its data out of Google's cloud backup. Once a day it asks
 
 | Number | How |
 | --- | --- |
-| Load | 100 is one hour at FTP, from normalized power |
+| Load | 100 is one hour at FTP, from normalized power. For everything off the trainer an estimate from time and effort |
 | Fitness, fatigue, form | average daily load over 42 and 7 days, and the difference |
 | HRV | RMSSD of the beat-to-beat intervals, after removing missed and extra beats |
 | Drift | change of power per heartbeat from the first to the second half |
@@ -138,6 +155,7 @@ npm run build      # into dist/
 | `src/lib/ride` | the ride engine, the session around it, summaries |
 | `src/lib/workout` | workout language, editing, import and export |
 | `src/lib/metrics` | power, heart rate, zones, form |
+| `src/lib/plan` | training plans: goals, how the weeks grow, sessions, advice, changes on the way |
 | `src/lib/store`, `src/lib/sync` | local database, GitHub training log |
 | `src/ui` | screens, charts, the velodrome |
 | `src/native`, `android` | what the Android app does differently, and its shell ([Capacitor](https://capacitorjs.com)) |

@@ -1,11 +1,16 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { addDays, dayKey, weekStart } from '../../lib/metrics/form';
-import { profile, realRides, rides } from '../../lib/store/state';
+import { zoneFrom } from '../../lib/plan/land';
+import type { Activity } from '../../lib/plan/types';
+import { activities, deleteActivity, profile, putActivity, realRides, rides } from '../../lib/store/state';
 import type { Ride } from '../../lib/ride/types';
 import { lastWeeks, PowerCurve, WeekChart, type Week } from '../charts/Trends';
-import { RideRows } from '../components/RideRows';
-import { date, hours } from '../format';
+import { RideRow } from '../components/RideRows';
+import { MiniSession } from '../components/SessionRow';
+import { date, day, hours } from '../format';
 import { href } from '../router';
+import { toast } from '../toast';
+import { LogSheet } from './plan/Sheets';
 
 const keyOf = (r: Ride) => dayKey(new Date(r.startedAt));
 
@@ -16,20 +21,26 @@ function weekTitle(start: string): string {
   return `${date(start)} to ${date(addDays(start, 6))}`;
 }
 
+type Item = { at: string; ride: Ride; activity?: undefined } | { at: string; activity: Activity; ride?: undefined };
+
 export function History() {
   const list = rides.value;
+  const others = activities.value;
+  const [editing, setEditing] = useState<Activity | null>(null);
   const groups = useMemo(() => {
-    const m = new Map<string, Ride[]>();
-    for (const r of list) {
-      const k = weekStart(keyOf(r));
-      m.set(k, [...(m.get(k) ?? []), r]);
+    const items: Item[] = [...list.map((ride) => ({ at: `${keyOf(ride)} ${String(ride.startedAt).padStart(16, '0')}`, ride })), ...others.map((activity) => ({ at: `${activity.date} `, activity }))];
+    items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+    const m = new Map<string, Item[]>();
+    for (const x of items) {
+      const k = weekStart(x.at.slice(0, 10));
+      m.set(k, [...(m.get(k) ?? []), x]);
     }
     return [...m];
-  }, [list]);
+  }, [list, others]);
   const real = realRides.value;
-  const { weeks, best, recent } = useMemo(() => summarizeAll(real), [real]);
+  const { weeks, best, recent } = useMemo(() => summarizeAll(real, others), [real, others]);
 
-  if (!list.length) {
+  if (!list.length && !others.length) {
     return (
       <div class="stack">
         <h1>History</h1>
@@ -42,34 +53,56 @@ export function History() {
   return (
     <div class="stack">
       <h1>History</h1>
-      {real.length > 0 && (
+      {(real.length > 0 || others.length > 0) && (
         <div class="charts">
-          <WeekChart weeks={weeks} />
+          <WeekChart weeks={weeks} note={others.length > 0 ? 'Swims, runs, strength and rides outside count in the zone of how hard they felt.' : undefined} />
           {Object.keys(best).length > 1 && <PowerCurve recent={recent} best={best} weight={profile.value.weight} />}
         </div>
       )}
-      {groups.map(([start, rs]) => {
-        const counted = rs.filter((r) => !r.demo);
-        const seconds = counted.reduce((a, r) => a + r.summary.seconds, 0);
+      {groups.map(([start, items]) => {
+        const counted = items.flatMap((x) => (x.activity ? [{ seconds: x.activity.minutes * 60, load: x.activity.load }] : x.ride.demo ? [] : [x.ride.summary]));
         return (
           <section key={start}>
             <div class="week-head">
               <h2>{weekTitle(start)}</h2>
               {counted.length > 0 && (
                 <p class="soft">
-                  {hours(seconds)}, load {counted.reduce((a, r) => a + r.summary.load, 0)}
+                  {hours(counted.reduce((a, r) => a + r.seconds, 0))}, load {counted.reduce((a, r) => a + r.load, 0)}
                 </p>
               )}
             </div>
-            <RideRows list={rs} />
+            <ul class="rows">
+              {items.map((x) => (
+                <li key={x.activity?.id ?? x.ride!.id}>{x.activity ? <ActivityRow a={x.activity} onEdit={() => setEditing(x.activity)} /> : <RideRow ride={x.ride} />}</li>
+              ))}
+            </ul>
           </section>
         );
       })}
+      {editing && <LogSheet activity={editing} onClose={() => setEditing(null)} onDelete={() => (setEditing(null), void deleteActivity(editing.id).then(() => toast('Deleted', { label: 'Undo', run: () => void putActivity({ ...editing, updatedAt: Date.now() }) })))} />}
     </div>
   );
 }
 
-function summarizeAll(list: Ride[]) {
+function ActivityRow({ a, onEdit }: { a: Activity; onEdit(): void }) {
+  const shape = useMemo(() => ({ sport: a.sport, name: a.name, minutes: a.minutes, effort: a.effort, zone: zoneFrom(a.effort), easy: a.effort >= 7 ? a.minutes / 2 : a.minutes }), [a]);
+  return (
+    <button class="row" onClick={onEdit}>
+      <MiniSession s={shape} width={104} height={60} />
+      <span class="row-text">
+        <b>{a.name}</b>
+        <span class="soft">
+          {day(a.date)}, {a.minutes} min
+        </span>
+        <span class="soft">
+          Effort {a.effort}, load {a.load}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function summarizeAll(list: Ride[], others: Activity[]) {
   const today = dayKey(new Date());
   const weeks: Week[] = lastWeeks(weekStart(today), 12).map((start) => ({ start, zones: [0, 0, 0, 0, 0, 0], load: 0, rides: 0 }));
   const index = new Map(weeks.map((w) => [w.start, w]));
@@ -87,6 +120,16 @@ function summarizeAll(list: Ride[]) {
       best[+d] = Math.max(best[+d] ?? 0, p);
       if (keyOf(r) >= since) recent[+d] = Math.max(recent[+d] ?? 0, p);
     }
+  }
+  for (const a of others) {
+    const w = index.get(weekStart(a.date));
+    if (!w) continue;
+    // Nobody goes all out from start to finish: half of a hard session is warming up, resting and cooling down.
+    const hard = a.effort >= 7 ? 0.5 : 1;
+    w.zones[zoneFrom(a.effort) - 1]! += a.minutes * 60 * hard;
+    w.zones[1]! += a.minutes * 60 * (1 - hard);
+    w.load += a.load;
+    w.rides++;
   }
   // Start with the first week that has a ride, but keep enough weeks to see a rhythm.
   const first = weeks.findIndex((w) => w.rides);

@@ -79,9 +79,9 @@ export function Velodrome({ segments, ftp, width, height: h, band, margin = 8, a
   );
 }
 
-const paint = (zone: number | null) => (zone === null ? 'var(--bank)' : `var(--z${zone})`);
+export const paint = (zone: number | null) => (zone === null ? 'var(--bank)' : `var(--z${zone})`);
 
-function Infield(p: { inset: number; zone: number | null; flood: boolean; rider: readonly [number, number] | null; width: number; height: number; children?: ComponentChildren }) {
+export function Infield(p: { inset: number; zone: number | null; flood: boolean; rider: readonly [number, number] | null; width: number; height: number; children?: ComponentChildren }) {
   // Remember the previous colour so the new one can wash over it.
   const colours = useRef({ from: p.zone, to: p.zone, n: 0, x: '50%', y: '100%' });
   const c = colours.current;
@@ -105,7 +105,7 @@ function Infield(p: { inset: number; zone: number | null; flood: boolean; rider:
 }
 
 /** A small lap for lists: the plan of a workout. */
-export function MiniPlan({ segments, ftp, zone, width = 104, height: h = 60 }: { segments: Segment[]; ftp: number; zone: number; width?: number; height?: number }) {
+export function MiniPlan({ segments, ftp, zone, width = 104, height: h = 60, children }: { segments: Segment[]; ftp: number; zone: number; width?: number; height?: number; children?: ComponentChildren }) {
   const band = h * 0.2;
   const { bed, drawn } = useMemo(() => {
     const track = makeTrack(width, h, band + 1);
@@ -119,6 +119,7 @@ export function MiniPlan({ segments, ftp, zone, width = 104, height: h = 60 }: {
         <path key={k} d={b.d} fill={`var(--z${b.zone})`} />
       ))}
       <rect x={i} y={i} width={width - 2 * i} height={h - 2 * i} rx={(h - 2 * i) / 2} fill={`var(--z${zone})`} />
+      {children}
     </svg>
   );
 }

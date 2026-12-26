@@ -1,3 +1,4 @@
+import type { Activity, Plan } from '../plan/types';
 import type { Ride, RideData } from '../ride/types';
 import type { BodyEntry, Profile } from '../store/types';
 import type { Workout } from '../workout/types';
@@ -22,12 +23,14 @@ export interface RemoteMemory {
 }
 
 export interface LocalStore {
-  all(): { workouts: Workout[]; rides: Ride[]; body: BodyEntry[]; profile: Profile };
+  all(): { workouts: Workout[]; rides: Ride[]; body: BodyEntry[]; profile: Profile; plan: Plan | null; activities: Activity[] };
   data(id: string): Promise<RideData | undefined>;
   putWorkout(w: Workout): Promise<void>;
   putRide(r: Ride, d: RideData | null): Promise<void>;
   putBody(b: BodyEntry): Promise<void>;
   putProfile(p: Profile): Promise<void>;
+  putPlan(p: Plan): Promise<void>;
+  putActivity(a: Activity): Promise<void>;
 }
 
 export interface SyncResult {
@@ -76,6 +79,8 @@ Written by Derny, one commit per ride.
 - \`rides/\` holds every ride with its second-by-second data
 - \`workouts.json\` holds my own workouts
 - \`body.json\` holds weight, resting heart rate, HRV and sleep
+- \`plan.json\` holds my training plan
+- \`activities.json\` holds swims, runs, strength and rides outside
 - \`profile.json\` holds FTP and the other numbers training is based on
 
 Keep this repository private: it contains health data.
@@ -184,6 +189,8 @@ export class GitHubSync {
     const all = local.all();
     await this.syncList('workouts.json', 'workouts', all.workouts, (w) => w.id, local.putWorkout, 'Update workouts', tree, mem, result);
     await this.syncList('body.json', 'days', all.body, (b) => b.date, local.putBody, 'Update body numbers', tree, mem, result);
+    await this.syncList('activities.json', 'activities', all.activities, (a) => a.id, local.putActivity, 'Update other trainings', tree, mem, result);
+    await this.syncList('plan.json', 'plan', all.plan ? [all.plan] : [], () => 'plan', local.putPlan, 'Update training plan', tree, mem, result);
     await this.syncList('profile.json', 'profile', all.profile.updatedAt ? [all.profile] : [], () => 'profile', local.putProfile, 'Update profile', tree, mem, result);
     return { memory: mem, result };
   }

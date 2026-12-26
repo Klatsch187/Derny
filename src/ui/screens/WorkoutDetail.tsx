@@ -137,7 +137,7 @@ export function rangeText(z: number, ftp: number): string {
   return low === 0 ? `up to ${high} W` : `${low} to ${high} W`;
 }
 
-function Steps({ lines, segments, ftp }: { lines: Node[][]; segments: Segment[]; ftp: number }) {
+export function Steps({ lines, segments, ftp }: { lines: Node[][]; segments: Segment[]; ftp: number }) {
   const zone = useMemo(() => {
     const m = new Map<Step, number>();
     for (const s of segments) m.set(s.step, segmentZone(s, ftp));

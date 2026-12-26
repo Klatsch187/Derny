@@ -34,6 +34,48 @@ export const IconHealth = () => (
     <path d="M3 12h4l2.5-6 4.5 12 2.5-6H21" />
   </Icon>
 );
+export const IconPlan = () => (
+  <Icon>
+    <path d="M6 21V4M6 4.500h12.500l-3 4 3 4H6" />
+  </Icon>
+);
+export const IconCheck = ({ size = 24 }: { size?: number }) => (
+  <Icon size={size} width={3}>
+    <path d="m5 12.500 4.500 4.500L19 7.500" />
+  </Icon>
+);
+
+/* Sports: drawn inside small laps, so they are simple. */
+const SPORTS = {
+  bike: (
+    <>
+      <circle cx="6" cy="16" r="3.700" />
+      <circle cx="18" cy="16" r="3.700" />
+      <path d="M6 16 9.500 8.500H16L18 16M9.500 8.500 13 16H6M8 6h3M16 8.500 15.300 5.500H18" />
+    </>
+  ),
+  run: (
+    <>
+      <circle cx="15" cy="4.300" r="2.100" fill="currentColor" stroke="none" />
+      <path d="m13 8.500-4 .800-2 3.200M13 8.500l-2.200 5 3.700 2.700-.700 5.300M10.800 13.500l-1.600 3.300-4.200.700M13 8.500l2.500 3h3.200" />
+    </>
+  ),
+  swim: (
+    <>
+      <circle cx="17.500" cy="9.500" r="2.200" fill="currentColor" stroke="none" />
+      <path d="M3 14l6.500-6 5.500 5.500M2.500 18c1.600 1.500 3.200 1.500 4.800 0s3.200-1.500 4.700 0 3.200 1.500 4.700 0 3.200-1.500 4.800 0" />
+    </>
+  ),
+  strength: <path d="M3 10v4M6.500 7v10M17.500 7v10M21 10v4M6.500 12h11" />,
+  race: <path d="M6 21V4M6 4.500h12.500l-3 4 3 4H6" />,
+};
+/** Drawn into a surrounding SVG, centred on a point. */
+export const SportMark = ({ sport, x, y, size }: { sport: keyof typeof SPORTS; x: number; y: number; size: number }) => (
+  <g transform={`translate(${x - size / 2} ${y - size / 2}) scale(${size / 24})`} fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round">
+    {SPORTS[sport]}
+  </g>
+);
+export const IconSport = ({ sport }: { sport: keyof typeof SPORTS }) => <Icon>{SPORTS[sport]}</Icon>;
 export const IconSettings = () => (
   <Icon>
     <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />

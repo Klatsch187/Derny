@@ -268,6 +268,51 @@ await step('saves a backup and reads it again', async () => {
   await page.getByText('Everything in this file is already here.').waitFor();
 });
 
+await step('makes a training plan and saves it as a calendar file', async () => {
+  await page.evaluate(() => (location.hash = '/plan'));
+  await button('Olympic triathlon', false).click();
+  await page.getByLabel('Day of the event').click();
+  await find(/^set$/i);
+  await sleep(500);
+  shot('date');
+  await tapSystem(/^set$/i);
+  for (const question of ['How much time do you have?', 'Where are you now?', 'Your plan']) {
+    await button('Next').click();
+    await page.getByRole('heading', { level: 1, name: question }).waitFor();
+    await fits();
+  }
+  await sleep(1500);
+  shot('plan-choice');
+  await button('Start this plan').first().click();
+  await page.locator('.days').waitFor();
+  await sleep(800);
+  shot('plan');
+  await fits();
+  await button('Save as calendar file').click();
+  await sleep(2000);
+  await tapSystem(/^save$/i);
+  const file = await until('the calendar file', () => shell('cd /sdcard/Download && stat -c "%s %n" *').match(/^[1-9]\d* (derny-plan\.ics)\s*$/m)?.[1]);
+  await sleep(500);
+  const ics = shell(`cat /sdcard/Download/${file}`);
+  assert.match(ics, /^BEGIN:VCALENDAR/);
+  assert.match(ics, /SUMMARY:Olympic triathlon/);
+  assert.match(ics, /END:VCALENDAR\s*$/);
+  // The questions are done, so back leads to the page before the plan.
+  shell('input keyevent KEYCODE_BACK');
+  await button('Save backup').waitFor();
+});
+
+await step('still has the plan after a restart', async () => {
+  shell(`am force-stop ${APP}`);
+  await sleep(1000);
+  page = await open();
+  await page.evaluate(() => (location.hash = '/plan'));
+  await page.getByRole('heading', { level: 1, name: 'Olympic triathlon' }).waitFor();
+  await button('End the plan').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'End the plan' }).click();
+  await page.getByRole('heading', { name: 'What are you training for?' }).waitFor();
+});
+
 await step('finds both again by itself, once the KICKR wakes up', async () => {
   await kickr('sleep?on=1');
   shell(`am force-stop ${APP}`);

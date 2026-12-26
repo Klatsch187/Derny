@@ -191,7 +191,8 @@ function BackupFile() {
             if (!f) return;
             try {
               const r = await readBackup(await f.text());
-              setMessage(r.rides + r.workouts + r.days ? `Added ${count(r.rides, 'ride')}, ${count(r.workouts, 'workout')} and ${count(r.days, 'day')} of body numbers.` : 'Everything in this file is already here.');
+              const parts = [count(r.rides, 'ride'), count(r.workouts, 'workout'), `${count(r.days, 'day')} of body numbers`, ...(r.others ? [count(r.others, 'other session')] : []), ...(r.plan ? ['your training plan'] : [])];
+              setMessage(r.rides + r.workouts + r.days + r.others || r.plan ? `Added ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.` : 'Everything in this file is already here.');
             } catch (err) {
               setMessage((err as Error).message);
             }

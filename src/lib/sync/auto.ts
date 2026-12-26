@@ -1,6 +1,6 @@
 import { computed, signal } from '@preact/signals';
 import { kvDelete, kvGet, kvSet } from '../store/db';
-import { everything, putBody, putProfile, putRide, putWorkout, rideData, setChangeListener } from '../store/state';
+import { everything, putActivity, putBody, putPlan, putProfile, putRide, putWorkout, rideData, setChangeListener } from '../store/state';
 import { GitHubSync, SyncError, type LocalStore, type RemoteMemory, type RepoConfig } from './github';
 
 /** Runs the GitHub backup in the background: after rides, after edits, and when the app opens. */
@@ -18,6 +18,8 @@ const store: LocalStore = {
   putRide: (r, d) => putRide(r, d, false),
   putBody: (b) => putBody(b, false),
   putProfile: (p) => putProfile(p, false),
+  putPlan: (p) => putPlan(p, false),
+  putActivity: (a) => putActivity(a, false),
 };
 
 let timer: ReturnType<typeof setTimeout> | undefined;

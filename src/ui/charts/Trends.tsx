@@ -232,7 +232,7 @@ export interface Week {
   rides: number;
 }
 
-export function WeekChart({ weeks }: { weeks: Week[] }) {
+export function WeekChart({ weeks, note }: { weeks: Week[]; note?: string }) {
   const [ref, { width }] = useSize<HTMLDivElement>();
   const n = weeks.length;
   const slot = width / n;
@@ -254,11 +254,12 @@ export function WeekChart({ weeks }: { weeks: Week[] }) {
           </>
         }
       >
-        {w.rides ? `${w.rides} ${w.rides === 1 ? 'ride' : 'rides'}, load ${w.load}` : 'No rides'}
+        {w.rides ? `${w.rides} ${w.rides === 1 ? 'session' : 'sessions'}, load ${w.load}` : 'Nothing done'}
+        {note && `. ${note}`}
       </Head>
       <div ref={ref}>
         {width > 0 && (
-          <svg {...cross} width={width} height={h + 24} role="img" aria-label="Riding time per week, split by power zone. Use the arrow keys to read values.">
+          <svg {...cross} width={width} height={h + 24} role="img" aria-label="Training time per week, split by zone. Use the arrow keys to read values.">
             {ticks(0, max / 3600, 3)
               .filter((t) => t > 0)
               .map((t) => (

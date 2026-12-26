@@ -8,10 +8,11 @@ import { HEART_ZONES, POWER_ZONES } from '../../lib/metrics/zones';
 import type { Streams } from '../../lib/ride/engine';
 import { ftpFromTest } from '../../lib/ride/summary';
 import type { Ride, RideData } from '../../lib/ride/types';
-import { deleteRide, findRide, findWorkout, profile, putRide, realRides, rideData, saveProfile, updateRide } from '../../lib/store/state';
+import { deleteRide, findRide, findWorkout, plan, PLANNED, profile, putRide, realRides, rideData, saveProfile, updateRide } from '../../lib/store/state';
 import type { Segment } from '../../lib/workout/types';
 import { RideChart } from '../charts/RideChart';
 import { spanLabel } from '../charts/Trends';
+import { EffortPicker } from '../components/Effort';
 import { Name } from '../components/Name';
 import { Velodrome } from '../components/Velodrome';
 import { ZoneBars } from '../components/ZoneBars';
@@ -113,6 +114,11 @@ export function RideDetail({ id }: { id: string }) {
           <Fact value={one(s.distance / 1000)} label="km on the flat" />
         </dl>
         <Reading ride={ride} />
+        {!ride.demo && ride.workoutId?.startsWith(PLANNED) && plan.value && (
+          <p class="soft">
+            Part of your plan. <a href={href('/plan')}>See your week</a>
+          </p>
+        )}
       </div>
 
       {ride.test && !ride.demo && <TestResult ride={ride} />}
@@ -296,20 +302,11 @@ function Peaks({ ride }: { ride: Ride }) {
   );
 }
 
-const EFFORT = ['', 'nothing', 'very easy', 'easy', 'moderate', 'somewhat hard', 'hard', 'hard', 'very hard', 'very hard', 'everything I had'];
-
 function Feel({ ride }: { ride: Ride }) {
   const [note, setNote] = useState(ride.note ?? '');
   return (
     <div class="feel">
-      <div class="effort" role="group" aria-label="Effort from 1 to 10">
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-          <button key={n} aria-pressed={ride.effort === n} aria-label={`${n}, ${EFFORT[n]}`} onClick={() => void updateRide(ride.id, { effort: ride.effort === n ? undefined : n })}>
-            {n}
-          </button>
-        ))}
-      </div>
-      <p class="soft">{ride.effort ? `${ride.effort} of 10: ${EFFORT[ride.effort]}` : 'Pick a number, 10 is everything you had.'}</p>
+      <EffortPicker value={ride.effort} onPick={(n) => void updateRide(ride.id, { effort: ride.effort === n ? undefined : n })} />
       <label class="field">
         <span>Notes</span>
         <textarea class="input" rows={3} value={note} placeholder="Legs, sleep, what to change next time" onInput={(e) => setNote(e.currentTarget.value)} onBlur={() => note !== (ride.note ?? '') && void updateRide(ride.id, { note: note.trim() || undefined }).then(() => toast('Note saved'))} />

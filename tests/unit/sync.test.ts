@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { Activity, Plan } from '../../src/lib/plan/types';
 import type { Ride, RideData } from '../../src/lib/ride/types';
 import type { BodyEntry, Profile } from '../../src/lib/store/types';
 import { DEFAULT_PROFILE } from '../../src/lib/store/types';
@@ -11,10 +12,12 @@ class FakeDevice implements LocalStore {
   rides: Ride[] = [];
   body: BodyEntry[] = [];
   profile: Profile = DEFAULT_PROFILE;
+  plan: Plan | null = null;
+  activities: Activity[] = [];
   rideData = new Map<string, RideData>();
   memory: RemoteMemory | undefined;
 
-  all = () => ({ workouts: this.workouts, rides: this.rides, body: this.body, profile: this.profile });
+  all = () => ({ workouts: this.workouts, rides: this.rides, body: this.body, profile: this.profile, plan: this.plan, activities: this.activities });
   data = async (id: string) => this.rideData.get(id);
   putWorkout = async (w: Workout) => void (this.workouts = [...this.workouts.filter((x) => x.id !== w.id), w]);
   putRide = async (r: Ride, d: RideData | null) => {
@@ -24,6 +27,8 @@ class FakeDevice implements LocalStore {
   };
   putBody = async (b: BodyEntry) => void (this.body = [...this.body.filter((x) => x.date !== b.date), b]);
   putProfile = async (p: Profile) => void (this.profile = p);
+  putPlan = async (p: Plan) => void (this.plan = p);
+  putActivity = async (a: Activity) => void (this.activities = [...this.activities.filter((x) => x.id !== a.id), a]);
 
   async sync(gh: FakeGitHub) {
     const { memory, result } = await new GitHubSync({ repo: 'me/log', token: 't' }, gh.fetch).sync(this, this.memory);
@@ -129,5 +134,20 @@ describe('GitHub sync', () => {
     const u = new URL(tokenUrl('someone'));
     expect(u.searchParams.get('contents')).toBe('write');
     expect(u.searchParams.get('target_name')).toBe('someone');
+  });
+
+  it('carries the plan and other trainings over, the newer plan wins', async () => {
+    phone.plan = { id: 'p1', updatedAt: 10, sessions: [{ id: 's', name: 'Threshold 4 x 6' }] } as unknown as Plan;
+    phone.activities = [{ id: 'a', date: '2026-12-26', sport: 'run', name: 'Easy run', minutes: 40, effort: 3, load: 27, updatedAt: 10 }];
+    await phone.sync(gh);
+    expect(gh.json('plan.json')).toMatchObject({ version: 1, plan: [{ id: 'p1' }] });
+    await laptop.sync(gh);
+    expect(laptop.plan!.sessions[0]!.name).toBe('Threshold 4 x 6');
+    expect(laptop.activities.map((a) => a.id)).toEqual(['a']);
+    laptop.plan = { ...laptop.plan!, ended: true, updatedAt: 20 };
+    await laptop.sync(gh);
+    await phone.sync(gh);
+    expect(phone.plan!.ended).toBe(true);
+    expect((await phone.sync(gh)).sent).toBe(0);
   });
 });

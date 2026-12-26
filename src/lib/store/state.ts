@@ -1,6 +1,8 @@
 import { computed, signal } from '@preact/signals';
 import { dayKey, formCurve } from '../metrics/form';
+import type { Activity, Plan, Session } from '../plan/types';
 import type { Ride, RideData } from '../ride/types';
+import { todayKey } from '../today';
 import { LIBRARY } from '../workout/library';
 import type { Workout } from '../workout/types';
 import { db, kvGet, kvSet } from './db';
@@ -14,6 +16,8 @@ export const prefs = signal<Prefs>(DEFAULT_PREFS);
 const allWorkouts = signal<Workout[]>([]);
 const allRides = signal<Ride[]>([]);
 const allBody = signal<BodyEntry[]>([]);
+const allActivities = signal<Activity[]>([]);
+const newestPlan = signal<Plan | null>(null);
 
 export const myWorkouts = computed(() => allWorkouts.value.filter((w) => !w.deleted).sort((a, b) => b.updatedAt - a.updatedAt));
 export const rides = computed(() => allRides.value.filter((r) => !r.deleted).sort((a, b) => b.startedAt - a.startedAt));
@@ -21,14 +25,29 @@ export const rides = computed(() => allRides.value.filter((r) => !r.deleted).sor
 export const realRides = computed(() => rides.value.filter((r) => !r.demo));
 export const body = computed(() => allBody.value.filter((b) => !b.deleted).sort((a, b) => (a.date < b.date ? -1 : 1)));
 
+/** Swims, runs, strength and rides outside, the latest first. */
+export const activities = computed(() => allActivities.value.filter((a) => !a.deleted).sort((a, b) => (a.date === b.date ? b.updatedAt - a.updatedAt : a.date < b.date ? 1 : -1)));
+/** The training plan the rider follows, if there is one. */
+export const plan = computed(() => (newestPlan.value && !newestPlan.value.ended ? newestPlan.value : null));
+
 export const form = computed(() =>
-  formCurve(
-    realRides.value.map((r) => ({ date: dayKey(new Date(r.startedAt)), load: r.summary.load })),
-    dayKey(new Date()),
-  ),
+  formCurve([...realRides.value.map((r) => ({ date: dayKey(new Date(r.startedAt)), load: r.summary.load })), ...activities.value.map((a) => ({ date: a.date, load: a.load }))], todayKey()),
 );
 
-export const findWorkout = (id: string) => myWorkouts.value.find((w) => w.id === id) ?? LIBRARY.find((w) => w.id === id) ?? null;
+/** Rides from the plan are workouts too. Their ids start with this. */
+export const PLANNED = 'plan:';
+
+export function plannedWorkout(s: Session): Workout {
+  return { id: PLANNED + s.id, name: s.name, description: s.why, text: s.text ?? '', builtin: true, ...(s.test ? { test: s.test } : {}), createdAt: 0, updatedAt: 0 };
+}
+
+export function findWorkout(id: string): Workout | null {
+  if (id.startsWith(PLANNED)) {
+    const s = plan.value?.sessions.find((x) => PLANNED + x.id === id && x.text);
+    return s ? plannedWorkout(s) : null;
+  }
+  return myWorkouts.value.find((w) => w.id === id) ?? LIBRARY.find((w) => w.id === id) ?? null;
+}
 export const findRide = (id: string) => rides.value.find((r) => r.id === id) ?? null;
 
 /** Called after every change that should be backed up. Set by the sync module. */
@@ -37,12 +56,22 @@ export const setChangeListener = (fn: typeof onChange) => void (onChange = fn);
 
 export async function loadState() {
   const d = await db();
-  const [w, r, b, p, f] = await Promise.all([d.getAll('workouts'), d.getAll('rides'), d.getAll('body'), kvGet<Profile>('profile'), kvGet<Prefs>('prefs')]);
+  const [w, r, b, p, f, t, a] = await Promise.all([
+    d.getAll('workouts'),
+    d.getAll('rides'),
+    d.getAll('body'),
+    kvGet<Profile>('profile'),
+    kvGet<Prefs>('prefs'),
+    kvGet<Plan>('plan'),
+    kvGet<Activity[]>('activities'),
+  ]);
   allWorkouts.value = w;
   allRides.value = r;
   allBody.value = b;
   profile.value = { ...DEFAULT_PROFILE, ...p };
   prefs.value = { ...DEFAULT_PREFS, ...f };
+  newestPlan.value = t ?? null;
+  allActivities.value = a ?? [];
   loaded.value = true;
 }
 
@@ -132,6 +161,25 @@ export async function saveBody(date: string, patch: Partial<Pick<BodyEntry, 'wei
   }
 }
 
+/* ---------- plan and other trainings ---------- */
+
+export async function putPlan(p: Plan, changed = true) {
+  newestPlan.value = p;
+  await kvSet('plan', p);
+  if (changed) onChange('other');
+}
+
+export async function putActivity(a: Activity, changed = true) {
+  allActivities.value = upsert(allActivities.value, a, (x) => x.id);
+  await kvSet('activities', allActivities.value);
+  if (changed) onChange('ride');
+}
+
+export async function deleteActivity(id: string) {
+  const a = allActivities.value.find((x) => x.id === id);
+  if (a) await putActivity({ ...a, deleted: true, updatedAt: Date.now() });
+}
+
 /* ---------- profile and preferences ---------- */
 
 export async function putProfile(p: Profile, changed = true) {
@@ -158,7 +206,7 @@ export async function savePrefs(patch: Partial<Prefs>) {
 /* ---------- backup ---------- */
 
 /** All entries, deleted ones included, for sync. */
-export const everything = () => ({ workouts: allWorkouts.value, rides: allRides.value, body: allBody.value, profile: profile.value });
+export const everything = () => ({ workouts: allWorkouts.value, rides: allRides.value, body: allBody.value, profile: profile.value, plan: newestPlan.value, activities: allActivities.value });
 
 export async function makeBackup(): Promise<Backup> {
   const list = realRides.value;
@@ -169,12 +217,14 @@ export async function makeBackup(): Promise<Backup> {
     profile: profile.value,
     workouts: myWorkouts.value,
     body: body.value,
+    plan: plan.value,
+    activities: activities.value,
     rides: await Promise.all(list.map(async (ride) => ({ ride, data: (await rideData(ride.id)) ?? null }))),
   };
 }
 
 /** Adds what's missing and takes the newer version of what exists. Returns how much came in. */
-export async function readBackup(json: string): Promise<{ rides: number; workouts: number; days: number }> {
+export async function readBackup(json: string): Promise<{ rides: number; workouts: number; days: number; others: number; plan: boolean }> {
   let b: Backup;
   try {
     b = JSON.parse(json) as Backup;
@@ -183,10 +233,12 @@ export async function readBackup(json: string): Promise<{ rides: number; workout
   }
   if (b?.app !== 'derny' || !Array.isArray(b.rides)) throw new Error("This isn't a Derny backup file.");
   const newer = <T extends { updatedAt: number }>(mine: T | undefined, theirs: T) => !mine || theirs.updatedAt > mine.updatedAt;
-  const count = { rides: 0, workouts: 0, days: 0 };
+  const count = { rides: 0, workouts: 0, days: 0, others: 0, plan: false };
   for (const w of b.workouts ?? []) if (newer(allWorkouts.value.find((x) => x.id === w.id), w)) (await putWorkout(w), count.workouts++);
   for (const d of b.body ?? []) if (newer(allBody.value.find((x) => x.date === d.date), d)) (await putBody(d), count.days++);
   for (const r of b.rides) if (newer(allRides.value.find((x) => x.id === r.ride.id), r.ride)) (await putRide(r.ride, r.data), count.rides++);
+  for (const a of b.activities ?? []) if (newer(allActivities.value.find((x) => x.id === a.id), a)) (await putActivity(a), count.others++);
+  if (b.plan && newer(newestPlan.value ?? undefined, b.plan)) (await putPlan(b.plan), (count.plan = true));
   if (b.profile && newer(profile.value, b.profile)) await putProfile({ ...DEFAULT_PROFILE, ...b.profile });
   return count;
 }

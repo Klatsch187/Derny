@@ -6,10 +6,10 @@ import { programText } from '../../lib/workout/format';
 import { tryParse, type ParseResult } from '../../lib/workout/parse';
 import { planStats, segmentZone } from '../../lib/workout/plan';
 import type { Load, Program, Segment, Step } from '../../lib/workout/types';
-import { HoldButton } from '../components/HoldButton';
 import { Profile } from '../components/Profile';
+import { Stepper } from '../components/Stepper';
 import { clock } from '../format';
-import { IconClose, IconLeft, IconMinus, IconPlus, IconRight } from '../icons';
+import { IconClose, IconLeft, IconPlus, IconRight } from '../icons';
 import { go, href, path } from '../router';
 import { toast } from '../toast';
 
@@ -228,23 +228,6 @@ const nudgeTime = (s: number, d: 1 | -1) => {
   const step = at < 60 ? 5 : at < 300 ? 15 : at < 1200 ? 60 : 300;
   return Math.max(5, d > 0 ? Math.floor(s / step) * step + step : Math.ceil(s / step) * step - step);
 };
-
-function Stepper({ label, value, onStep }: { label: string; value: string; onStep(d: 1 | -1): void }) {
-  return (
-    <div class="tune">
-      <span>{label}</span>
-      <HoldButton class="tune-btn" label={`Less: ${label.toLowerCase()}`} onStep={() => onStep(-1)}>
-        <IconMinus />
-      </HoldButton>
-      <b class="num tnum" aria-live="polite">
-        {value}
-      </b>
-      <HoldButton class="tune-btn" label={`More: ${label.toLowerCase()}`} onStep={() => onStep(1)}>
-        <IconPlus />
-      </HoldButton>
-    </div>
-  );
-}
 
 function Inspector({ program, segment, apply, count, onClose }: { program: Program; segment: Segment; apply(p: Program, select?: number | null): void; count: number; onClose(): void }) {
   const step = segment.step;

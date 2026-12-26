@@ -142,7 +142,7 @@ test('saves everything to a file and restores it', async ({ app: page, browser }
 test('points Android phones to the app until told not to', async ({ app: page }) => {
   const download = page.getByRole('link', { name: 'Download', exact: true });
   await expect(download).toHaveAttribute('href', 'https://github.com/Klatsch187/Derny/releases/latest/download/Derny.apk');
-  await page.getByRole('button', { name: 'Not now' }).click();
+  await page.locator('.notice', { has: download }).getByRole('button', { name: 'Not now' }).click();
   await expect(download).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Ride this' })).toBeVisible();
@@ -180,10 +180,22 @@ for (const [name, width, height] of [
       });
       expect.soft(over, `${where}: ${culprits.join(', ')}`).toBeLessThanOrEqual(0);
     };
-    for (const p of ['/', '/workouts', '/workouts/over-unders', '/workouts/new', '/history', '/health', '/health/check', '/settings']) {
+    for (const p of ['/', '/workouts', '/workouts/over-unders', '/workouts/new', '/history', '/health', '/health/check', '/settings', '/plan', '/plan/about']) {
       await page.goto(`/#${p}`);
       await fits(p);
     }
+    await page.goto('/#/plan');
+    await page.getByRole('button', { name: 'Half Ironman' }).click();
+    for (const step of ['date', 'time', 'now']) {
+      await fits(`plan, ${step}`);
+      await page.getByRole('button', { name: 'Next', exact: true }).click();
+    }
+    await seconds(page, 0.5);
+    await fits('plan, choice');
+    await page.getByRole('button', { name: 'Start this plan' }).first().click();
+    await fits('plan');
+    await page.locator('.plan-row').first().click();
+    await fits('session');
     await page.goto('/#/');
     await page.getByRole('button', { name: 'Ride this' }).click();
     await fits('ready');

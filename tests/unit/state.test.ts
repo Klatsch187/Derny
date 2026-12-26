@@ -54,7 +54,7 @@ describe('state', () => {
     const w = state.myWorkouts.value[0]!;
     await state.saveWorkout({ ...w, name: 'Newer' });
     await state.deleteRide('real');
-    expect(await state.readBackup(file)).toEqual({ rides: 0, workouts: 0, days: 0 });
+    expect(await state.readBackup(file)).toEqual({ rides: 0, workouts: 0, days: 0, others: 0, plan: false });
     expect(state.myWorkouts.value[0]!.name).toBe('Newer');
     await expect(state.readBackup('{}')).rejects.toThrow("isn't a Derny backup");
     await expect(state.readBackup('nope')).rejects.toThrow("isn't a Derny backup");

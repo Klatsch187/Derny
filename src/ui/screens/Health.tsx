@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { addDays, dayKey } from '../../lib/metrics/form';
 import { estimateVo2max } from '../../lib/metrics/heart';
-import { mean } from '../../lib/metrics/power';
+import { readiness, usualRange } from '../../lib/metrics/ready';
 import { body, form, profile, realRides, saveBody } from '../../lib/store/state';
 import type { BodyEntry } from '../../lib/store/types';
 import { FormChart, TrendChart } from '../charts/Trends';
@@ -14,15 +14,6 @@ import { toast } from '../toast';
 type Key = 'hrv' | 'restingHr' | 'weight' | 'sleep';
 
 const points = (list: BodyEntry[], k: Key) => list.flatMap((b) => (b[k] === undefined ? [] : [{ date: b.date, value: b[k]! }]));
-
-/** The rider's own usual range: the middle two thirds of the last two months, without the newest value. */
-export function usualRange(values: number[]): [number, number] | null {
-  const past = values.slice(0, -1).slice(-60);
-  if (past.length < 10) return null;
-  const m = mean(past);
-  const sd = Math.sqrt(mean(past.map((v) => (v - m) ** 2)));
-  return [m - sd, m + sd];
-}
 
 export function Health() {
   const [logging, setLogging] = useState(false);
@@ -37,6 +28,7 @@ export function Health() {
   const hrvRange = usualRange(hrv.map((p) => p.value));
   const restRange = usualRange(rest.map((p) => p.value));
   const curve = form.value.slice(-span);
+  const ready = readiness(list, today);
 
   return (
     <div class="stack">
@@ -51,7 +43,7 @@ export function Health() {
           </a>
         </div>
       </div>
-      <Verdict hrv={hrv.at(-1)} hrvRange={hrvRange} rest={rest.at(-1)} restRange={restRange} today={today} />
+      {ready && <p class="verdict">{ready.text}</p>}
 
       {(list.length > 0 || curve.length > 0) && (
         <div class="choice" role="group" aria-label="Period">
@@ -95,25 +87,6 @@ const Soon = ({ title, children }: { title: string; children: string }) => (
     <p class="soft">{children}</p>
   </div>
 );
-
-function Verdict(p: { hrv?: { date: string; value: number }; hrvRange: [number, number] | null; rest?: { date: string; value: number }; restRange: [number, number] | null; today: string }) {
-  const { hrv, hrvRange, rest, restRange, today } = p;
-  if (!hrv || !hrvRange || hrv.date < addDays(today, -1)) return null;
-  const low = hrv.value < hrvRange[0];
-  const high = hrv.value > hrvRange[1];
-  const pulse = rest && restRange && rest.date === hrv.date && rest.value > restRange[1];
-  const text =
-    low && pulse
-      ? 'HRV is below and resting heart rate above your usual range. An easy day would fit well.'
-      : low
-        ? 'HRV is below your usual range. One low morning says little; keep an eye on tomorrow.'
-        : pulse
-          ? 'Resting heart rate is above your usual range, HRV is normal. See how the warm-up feels.'
-          : high
-            ? 'HRV is above your usual range. Train as planned.'
-            : 'HRV and resting heart rate are in your usual range. Good to train as planned.';
-  return <p class="verdict">{text}</p>;
-}
 
 /** VO2 max from the best five minutes, for riders without a lab. */
 function Estimate() {

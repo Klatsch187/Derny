@@ -17,6 +17,8 @@ export interface Prefs {
   autoPause: boolean;
   /** Point phones to the Android app, until it is waved off. */
   appHint: boolean;
+  /** Suggest making a training plan, until it is waved off. */
+  planHint: boolean;
   lastWorkout: string | null;
 }
 
@@ -38,8 +40,10 @@ export interface Backup {
   profile: Profile;
   workouts: import('../workout/types').Workout[];
   body: BodyEntry[];
+  plan?: import('../plan/types').Plan | null;
+  activities?: import('../plan/types').Activity[];
   rides: { ride: import('../ride/types').Ride; data: import('../ride/types').RideData | null }[];
 }
 
 export const DEFAULT_PROFILE: Profile = { ftp: 200, weight: 75, maxHr: 190, restingHr: 60, set: false, ftpHistory: [], updatedAt: 0 };
-export const DEFAULT_PREFS: Prefs = { sound: true, voice: false, autoPause: true, lastWorkout: null, appHint: true };
+export const DEFAULT_PREFS: Prefs = { sound: true, voice: false, autoPause: true, lastWorkout: null, appHint: true, planHint: true };
