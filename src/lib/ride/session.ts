@@ -1,4 +1,5 @@
 import { computed, effect, signal, untracked } from '@preact/signals';
+import { host } from '../host';
 import { kcalFromKj, trainingLoad } from '../metrics/power';
 import { kvDelete, kvGet, kvSet } from '../store/db';
 import { demo, heartRate, strap, trainer, trainerReady, usingDemo } from '../store/devices';
@@ -78,7 +79,6 @@ export class RideSession {
   private binSum = new Float64Array(BINS);
   private binN = new Uint32Array(BINS);
   private lastBin = -1;
-  private wakeLock: WakeLockSentinel | null = null;
   private finished = false;
 
   constructor(
@@ -139,6 +139,7 @@ export class RideSession {
     let previousTarget = 0;
     listen(
       engine.on((e) => {
+        if (e.type === 'start' || e.type === 'step' || e.type === 'pause' || e.type === 'resume') this.announce();
         switch (e.type) {
           case 'second':
             this.onSecond();
@@ -174,7 +175,7 @@ export class RideSession {
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         engine.tick();
-        void this.keepAwake();
+        void host.keepAwake(true);
       } else {
         void this.saveDraft();
       }
@@ -186,14 +187,14 @@ export class RideSession {
   /** Call from a tap, so the browser allows sound and keeps the screen on. */
   start() {
     cues.unlock();
-    void this.keepAwake();
+    void host.keepAwake(true);
     void savePrefs({ lastWorkout: this.workout.id });
     this.engine.start();
   }
 
   resume() {
     cues.unlock();
-    void this.keepAwake();
+    void host.keepAwake(true);
     this.engine.resume();
   }
 
@@ -203,12 +204,12 @@ export class RideSession {
     cues.unlock();
   }
 
-  private async keepAwake() {
-    try {
-      this.wakeLock = await navigator.wakeLock.request('screen');
-    } catch {
-      this.wakeLock = null; // not supported, or the battery is low
-    }
+  /** Tells the system what is going on, so the ride goes on behind other apps. */
+  private announce() {
+    const e = this.engine;
+    const s = e.segment.peek();
+    const now = e.phase.peek() === 'paused' ? 'Paused' : s ? spokenStep(s.duration, e.target.peek()) : 'Workout complete';
+    host.riding({ title: this.workout.name, text: now, devices: !this.simulated });
   }
 
   private accumulate(watts: number, bpm: number | null) {
@@ -306,7 +307,8 @@ export class RideSession {
     if (!this.stops.length) return;
     for (const stop of this.stops.splice(0)) stop();
     trainer.peek().release();
-    void this.wakeLock?.release().catch(() => {});
+    void host.keepAwake(false);
+    host.riding(null);
     if (this.simulated) demo.trainer.rate.value = 1;
   }
 }

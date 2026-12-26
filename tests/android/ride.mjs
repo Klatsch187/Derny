@@ -1,0 +1,329 @@
+// Rides a workout in the installed app on an Android emulator, against the KICKR from kickr.py.
+// Everything in between is real: the app, Android's Bluetooth, its permission and save dialogs.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { Decoder, Stream } from '@garmin/fitsdk';
+import { _android } from '@playwright/test';
+
+const APP = 'io.github.klatsch187.derny';
+const OUT = 'tests/android/out';
+mkdirSync(OUT, { recursive: true });
+
+const adb = (...a) => execFileSync('adb', a, { maxBuffer: 64e6, timeout: 60_000 });
+const shell = (cmd) => adb('shell', cmd).toString();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const kickr = async (what = 'state', method = 'POST') => {
+  const r = await fetch(`http://127.0.0.1:9100/${what}`, { method: what === 'state' ? 'GET' : method });
+  return what === 'state' ? r.json() : r.text();
+};
+let n = 0;
+const shot = (name) => writeFileSync(`${OUT}/${String(++n).padStart(2, '0')}-${name}.png`, adb('exec-out', 'screencap', '-p'));
+
+async function until(what, check, seconds = 20) {
+  let last;
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(300)) {
+    try {
+      if ((last = await check())) return last;
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw new Error(`Waited ${seconds} s in vain for: ${what}. Last: ${last instanceof Error ? last.message : JSON.stringify(last)}`);
+}
+
+/** Waits for something on the screen, also outside the web page, and returns its place. */
+const find = (text, seconds = 15) =>
+  until(`${text} on the screen`, () => {
+    const xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty').toString();
+    for (const m of xml.matchAll(/<node [^>]*>/g)) {
+      const label = m[0].match(/ text="([^"]*)"/)?.[1] || m[0].match(/ content-desc="([^"]*)"/)?.[1] || '';
+      const b = m[0].match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+      if (b && text.test(label)) return [(+b[1] + +b[3]) / 2, (+b[2] + +b[4]) / 2];
+    }
+  }, seconds);
+
+/** Taps something outside the web page, like a button in a system dialog. */
+async function tapSystem(text) {
+  const [x, y] = await find(text);
+  shell(`input tap ${x} ${y}`);
+}
+
+const inFront = (app = APP) => shell('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity"').includes(app);
+
+let device;
+async function open() {
+  shell(`am start -W -n ${APP}/.MainActivity`);
+  device ??= (await _android.devices())[0];
+  const page = await (await device.webView({ pkg: APP })).page();
+  page.setDefaultTimeout(20_000);
+  page.on('console', (m) => m.type() === 'error' && console.log('  [page]', m.text()));
+  page.on('pageerror', (e) => console.log('  [page error]', e.message));
+  return page;
+}
+
+const steps = [];
+const step = async (name, fn) => {
+  const from = Date.now();
+  let timer;
+  try {
+    await Promise.race([fn(), new Promise((_, no) => (timer = setTimeout(no, 180_000, new Error('This step takes too long.'))))]);
+  } catch (e) {
+    console.log(`✗ ${name}`);
+    shot('failed');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  steps.push(name);
+  console.log(`✓ ${name} (${((Date.now() - from) / 1000).toFixed(1)} s)`);
+};
+
+let page = await open();
+/** The page is neither zoomed nor wider than the screen. */
+const fits = async () => assert.deepEqual(await page.evaluate(() => [visualViewport.scale, Math.max(0, document.documentElement.scrollWidth - innerWidth)]), [1, 0]);
+const row = (name) => page.locator('.device', { hasText: name }).first();
+const button = (name, exact = true) => page.getByRole('button', { name, exact });
+
+await step('opens as an app', async () => {
+  await button('Ride this').waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await sleep(800);
+  shot('home');
+  console.log('  web view', await page.evaluate(() => navigator.userAgent.match(/Chrome\/[\d.]+/)[0]), JSON.stringify(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])));
+  await fits();
+});
+
+await step('saves a custom workout', async () => {
+  await page.evaluate(() => (location.hash = '/workouts/new'));
+  await page.getByLabel('Workout steps, one per line').fill('40s 50%\n1m 100% "Go"\n40s 60%\n5m 50%');
+  await page.getByLabel('Name', { exact: true }).fill('Emulator');
+  await button('Save').click();
+  await page.getByRole('heading', { level: 1, name: 'Emulator' }).waitFor();
+});
+
+await step('asks for permission, finds the KICKR and connects', async () => {
+  await button('Ride this').click();
+  await row('KICKR').getByRole('button', { name: 'Connect' }).click();
+  await sleep(1500);
+  shot('permission');
+  await tapSystem(/^Allow$/);
+  await button('KICKR CORE 2 A1B2', false).waitFor();
+  await sleep(600);
+  shot('chooser');
+  assert.equal(await page.locator('.found-device').count(), 1, 'only trainers are listed');
+  await button('KICKR CORE 2 A1B2', false).click();
+  await until('the connection', async () => (await kickr()).connected === 1);
+  await row('KICKR CORE 2').getByText('0 W').waitFor();
+  const { log } = await kickr();
+  assert.deepEqual(log.map((l) => l.bytes[0]).slice(0, 2), [0, 7]);
+});
+
+await step('connects the heart rate strap', async () => {
+  await row('Heart rate').getByRole('button', { name: 'Connect' }).click();
+  await button('TICKR 9F', false).click();
+  await row('TICKR 9F').getByText('61 bpm, battery 77%').waitFor();
+  shot('ready');
+});
+
+await step('rides: the KICKR holds each target', async () => {
+  await button('Start').click();
+  await page.getByText('Start pedalling').waitFor();
+  await kickr('heart?bpm=128');
+  await kickr('legs?rpm=88');
+  await until('100 W', async () => (await kickr()).load.watts === 100);
+  await until('power on screen', async () => /^(9\d|10\d)W$/.test((await page.locator('.now-big').textContent()).trim()));
+  await until('heart rate on screen', async () => (await page.locator('.now-body').textContent()).includes('128bpm'));
+  shot('riding');
+  await until('200 W', async () => (await kickr()).load.watts === 200, 50);
+});
+
+await step('shrinks to a small window and keeps riding behind another app', async () => {
+  shell('input keyevent KEYCODE_HOME');
+  await until('the small window', () => /pinned|mode=pinned|windowingMode=2/i.test(shell('dumpsys activity activities | grep -iE "pinned|windowingMode" | head -20')));
+  await sleep(2500);
+  shot('small-window');
+  shell('am start -a android.settings.SETTINGS');
+  await until('the next step, 120 W', async () => (await kickr()).load.watts === 120, 80);
+  shot('behind-another-app');
+});
+
+await step('survives without any window', async () => {
+  shell(`am start -W -n ${APP}/.MainActivity`);
+  await sleep(1500);
+  shell(`appops set ${APP} PICTURE_IN_PICTURE ignore`); // as if the rider had closed the small window
+  shell('input keyevent KEYCODE_HOME');
+  await sleep(1500);
+  assert.doesNotMatch(shell('dumpsys activity activities | grep -E "Task\\{" | head -40'), new RegExp(`pinned[^\\n]*${APP}|${APP}[^\\n]*pinned`), 'no small window');
+  assert.match(shell(`dumpsys activity services ${APP}`), /RideService/, 'the ride service runs');
+  shot('no-window');
+  await until('the next step, 100 W', async () => (await kickr()).load.watts === 100, 60);
+  shell(`appops set ${APP} PICTURE_IN_PICTURE allow`);
+});
+
+await step('comes back full size', async () => {
+  shell(`am start -W -n ${APP}/.MainActivity`);
+  await page.locator('.now-time').waitFor();
+  await sleep(1500);
+  shot('back');
+  await fits();
+});
+
+await step('turns with the phone', async () => {
+  shell('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
+  await until('landscape', () => page.evaluate(() => innerWidth > innerHeight));
+  await sleep(1500);
+  shot('landscape');
+  await fits();
+  shell('settings put system user_rotation 0');
+  await until('portrait', () => page.evaluate(() => innerWidth < innerHeight));
+  await sleep(800);
+  await fits();
+});
+
+await step('gets the trainer back after a dropout', async () => {
+  const before = (await kickr()).log.length;
+  await kickr('drop');
+  await until('the connection', async () => (await kickr()).connected === 1, 40);
+  await until('control and target', async () => {
+    const ops = (await kickr()).log.slice(before).map((l) => l.bytes[0]);
+    return ops.includes(0) && ops.lastIndexOf(5) > ops.indexOf(0);
+  });
+  await page.getByRole('alert').waitFor({ state: 'hidden' });
+});
+
+await step('gets both back after Bluetooth was switched off', async () => {
+  shell('svc bluetooth disable');
+  await sleep(1000);
+  shot('bluetooth-off');
+  await tapSystem(/^Allow$/); // “Derny wants to turn on Bluetooth”
+  const s = await kickr();
+  if (s.connected) await kickr('drop'); // the emulated radio may not notice by itself
+  await until('both connections', async () => {
+    const { connected, strap } = await kickr();
+    return connected === 1 && strap === 1;
+  }, 90);
+  await page.getByRole('alert').waitFor({ state: 'hidden' });
+  await until('power on screen', async () => /\dW$/.test((await page.locator('.now-big').textContent()).trim()));
+});
+
+const free = async () => {
+  const s = await kickr();
+  return s.connected === 0 && s.strap === 0;
+};
+
+await step('saves the ride, and frees the devices when the app is closed', async () => {
+  await button('End ride').first().click();
+  await button('End and save').click();
+  await button('Save .fit', false).waitFor();
+  await sleep(800);
+  shot('ride-detail');
+  await fits();
+  assert.equal(await free(), false, 'the devices stay connected while the app is open');
+  shell('input keyevent KEYCODE_HOME');
+  await until('no connections', free);
+  shell(`am start -W -n ${APP}/.MainActivity`);
+});
+
+await step('exports the ride with the system dialog', async () => {
+  await button('Save .fit', false).click();
+  await sleep(2500);
+  shot('save-dialog');
+  await tapSystem(/^save$/i);
+  // The dialog creates the file, and a moment later the app fills it.
+  const file = await until('the file', () => shell('cd /sdcard/Download && stat -c "%s %n" *').match(/^[1-9]\d* (.*emulator\.fit)\s*$/m)?.[1]);
+  await sleep(500);
+  adb('pull', `/sdcard/Download/${file}`, `${OUT}/ride.fit`);
+  const decoder = new Decoder(Stream.fromByteArray([...readFileSync(`${OUT}/ride.fit`)]));
+  assert.equal(decoder.checkIntegrity(), true);
+  const { messages, errors } = decoder.read();
+  assert.deepEqual(errors, []);
+  console.log('  recorded', messages.recordMesgs.length, 's, average', messages.sessionMesgs[0].avgPower, 'W and', messages.sessionMesgs[0].avgHeartRate, 'bpm');
+  const gaps = messages.recordMesgs.filter((r) => r.power === undefined || r.power === null).length;
+  assert.ok(messages.recordMesgs.length > 100, 'most of the ride was recorded');
+  assert.ok(gaps < 15, `${gaps} seconds without power`);
+});
+
+await step('imports a workout file', async () => {
+  writeFileSync(`${OUT}/Berg.zwo`, '<workout_file><name>Berg</name><workout><SteadyState Duration="600" Power="0.9"/></workout></workout_file>');
+  adb('push', `${OUT}/Berg.zwo`, '/sdcard/Download/Berg.zwo');
+  shell('content call --method scan_volume --uri content://media --arg external_primary');
+  await page.evaluate(() => (location.hash = '/workouts'));
+  await button('Import files').click();
+  await sleep(2500);
+  shot('file-picker');
+  await tapSystem(/^Berg\.zwo$/);
+  await page.getByText('Berg', { exact: true }).first().waitFor();
+});
+
+await step('saves a backup and reads it again', async () => {
+  await page.evaluate(() => (location.hash = '/settings'));
+  await button('Save backup').click();
+  await sleep(2000);
+  await tapSystem(/^save$/i);
+  await sleep(1500);
+  await button('Restore from file').click();
+  await sleep(1500);
+  await tapSystem(/^derny-.*\.json$/);
+  await page.getByText('Everything in this file is already here.').waitFor();
+});
+
+await step('finds both again by itself, once the KICKR wakes up', async () => {
+  await kickr('sleep?on=1');
+  shell(`am force-stop ${APP}`);
+  await sleep(1000);
+  page = await open();
+  await button('Ride this').click();
+  await page.getByText('Looking for it. Turn the pedals.').waitFor();
+  shot('looking');
+  await until('the strap', async () => (await kickr()).strap === 1);
+  await sleep(3000);
+  assert.equal((await kickr()).connected, 0);
+  await kickr('sleep?on=0');
+  await until('the trainer', async () => (await kickr()).connected === 1, 30);
+  await until('the start button', () => button('Start').isEnabled());
+  shot('found-again');
+});
+
+await step('goes back with the back gesture, then out of the app', async () => {
+  shell('input keyevent KEYCODE_BACK');
+  await button('Ride this').waitFor();
+  assert.equal(await page.evaluate(() => location.hash.replace('#', '') || '/'), '/');
+  shell('input keyevent KEYCODE_BACK');
+  await until('another app in front', () => !inFront());
+});
+
+await step('keeps going when the system text size changes', async () => {
+  shell(`am start -W -n ${APP}/.MainActivity`);
+  await page.evaluate(() => (window.untouched = true));
+  shell('settings put system font_scale 1.5');
+  await sleep(2500);
+  shot('large-text');
+  assert.equal(await page.evaluate(() => window.untouched), true, 'the page was not loaded again');
+  await fits();
+  shell('settings put system font_scale 1.0');
+});
+
+await step('opens links in the browser, and is still there afterwards', async () => {
+  await page.evaluate(() => (location.hash = '/settings'));
+  await page.getByRole('link', { name: "what's new" }).evaluate((a) => a.scrollIntoView({ block: 'center' }));
+  await sleep(500);
+  await tapSystem(/^what(.|&#39;|&apos;)s new$/);
+  await until('the browser', () => inFront('com.android.chrome'));
+  await sleep(4000);
+  shell(`am start -W -n ${APP}/.MainActivity`);
+  await find(/^Save backup$/); // not with Playwright, which still waits for the page that went to the browser
+});
+
+if (process.argv[2]) {
+  await step('installs as an update, and everything is still there', async () => {
+    adb('install', '-r', process.argv[2]);
+    shell(`am start -W -n ${APP}/.MainActivity`);
+    await find(/^Ride this$/, 40);
+    await find(/^Emulator$/);
+    shot('updated');
+  });
+}
+
+console.log(`\n${steps.length} steps passed`);
+process.exit();

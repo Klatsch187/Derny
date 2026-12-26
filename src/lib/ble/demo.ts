@@ -22,6 +22,7 @@ export class DemoTrainer implements Trainer {
   readonly state = signal<LinkState>('off');
   readonly name = signal('Demo trainer');
   readonly problem = signal<string | null>(null);
+  readonly looking = signal(false);
   readonly rate = signal(1);
 
   /** What the legs are doing right now, for the demo strap. */
@@ -40,6 +41,10 @@ export class DemoTrainer implements Trainer {
     this.state.value = 'on';
     this.loop();
     return true;
+  }
+
+  sendAway() {
+    this.disconnect();
   }
 
   disconnect() {
@@ -95,6 +100,7 @@ export class DemoStrap implements HeartStrap {
   readonly state = signal<LinkState>('off');
   readonly name = signal('Demo heart rate');
   readonly problem = signal<string | null>(null);
+  readonly looking = signal(false);
   readonly bpm = signal<number | null>(null);
   readonly battery = signal<number | null>(86);
   readonly contact = signal<boolean | null>(true);
@@ -115,6 +121,10 @@ export class DemoStrap implements HeartStrap {
     this.state.value = 'on';
     this.loop();
     return true;
+  }
+
+  sendAway() {
+    this.disconnect();
   }
 
   disconnect() {

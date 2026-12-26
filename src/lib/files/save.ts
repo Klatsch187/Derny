@@ -1,14 +1,7 @@
-/** Hands a generated file to the browser's download. */
-export function saveFile(name: string, content: BlobPart, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
+import { host } from '../host';
+
+/** Hands a generated file to the person: a download in the browser, a save dialog in the app. */
+export const saveFile = (name: string, content: string | Uint8Array, type: string) => void host.saveFile(name, content, type);
 
 export const slug = (s: string) =>
   s

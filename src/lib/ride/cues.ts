@@ -1,3 +1,4 @@
+import { host } from '../host';
 import { prefs } from '../store/state';
 import { durationText } from '../workout/format';
 
@@ -49,11 +50,7 @@ class Cues {
   }
 
   say(text: string) {
-    if (!prefs.value.voice || typeof speechSynthesis === 'undefined') return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-US';
-    speechSynthesis.speak(u);
+    if (prefs.value.voice && host.canSpeak()) host.say(text);
   }
 }
 

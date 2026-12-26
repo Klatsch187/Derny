@@ -13,7 +13,9 @@ function offline(): Plugin {
       for (const f of Object.values(bundle)) hash.update(f.fileName).update(f.type === 'chunk' ? f.code : f.source);
       const fixed = readdirSync('public').filter((f) => f !== '.nojekyll');
       for (const f of fixed) hash.update(readFileSync(`public/${f}`));
-      const files = ['./', ...fixed, ...Object.keys(bundle).filter((f) => f !== 'index.html' && !f.endsWith('.map'))];
+      // The code for the Android app is of no use in a browser.
+      const app = Object.values(bundle).flatMap((f) => (f.type === 'chunk' && f.moduleIds.every((id) => /\/src\/native\/|@capacitor/.test(id)) ? [f.fileName] : []));
+      const files = ['./', ...fixed, ...Object.keys(bundle).filter((f) => f !== 'index.html' && !f.endsWith('.map') && !app.includes(f))];
       const source = readFileSync('src/sw.js', 'utf8').replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(files));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source });
     },
@@ -40,8 +42,11 @@ function licenses(): Plugin {
   };
 }
 
+const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+
 export default defineConfig({
   base: './',
+  define: { __VERSION__: JSON.stringify(version) },
   plugins: [preact(), licenses(), offline()],
   build: { target: 'es2022' },
   // Rides are stored per address, so this must never move to another port by itself.

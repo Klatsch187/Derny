@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { session } from '../lib/ride/session';
 import { loaded } from '../lib/store/state';
+import { ChooserSheet } from './components/Chooser';
 import { DeviceButton } from './components/DeviceButton';
 import { IconHealth, IconHistory, IconRide, IconSettings, IconWorkouts, Logo } from './icons';
 import { href, path } from './router';
@@ -81,6 +82,7 @@ export function App() {
   return (
     <>
       {riding ? <RideScreen session={session.value!} /> : <Shell>{screen(p)}</Shell>}
+      <ChooserSheet />
       <ToastHost />
     </>
   );

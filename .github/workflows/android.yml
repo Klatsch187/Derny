@@ -1,0 +1,122 @@
+# Builds the Android app, rides a workout with it on an emulator, and publishes it for a version tag.
+# A push to a branch named android does the same without publishing.
+#
+# To publish a new version:
+#   npm version minor && git push --follow-tags
+name: Android app
+
+on:
+  push:
+    tags: ['v*']
+    branches: [android]
+  workflow_dispatch:
+    inputs:
+      api:
+        description: Android version to test on, as an API level like 36 or 37.0
+        default: '35'
+
+permissions:
+  contents: write # for the release and the signing key
+
+concurrency:
+  group: android
+
+env:
+  DERNY_KEYSTORE: ${{ github.workspace }}/../derny.keystore
+  DERNY_KEYSTORE_PASSWORD: derny-signing # the key file itself is what stays private, see below
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the changes since the last version become the release notes
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+      # Android only installs an update if it is signed with the same key as the version before.
+      # The key is made once and kept in a draft release, which only people with write access can see.
+      - name: Get the signing key
+        run: |
+          if gh release list --limit 100 --json tagName --jq '.[].tagName' > tags.txt; then
+            if grep -qx signing-key tags.txt; then
+              gh release download signing-key --pattern derny.keystore --output "$DERNY_KEYSTORE"
+            else
+              keytool -genkeypair -keystore "$DERNY_KEYSTORE" -storetype PKCS12 -alias derny -keyalg RSA -keysize 4096 \
+                -validity 20000 -dname "CN=Derny" -storepass "$DERNY_KEYSTORE_PASSWORD"
+              gh release create signing-key "$DERNY_KEYSTORE#derny.keystore" --draft --title "Signing key (keep this draft)" \
+                --notes "The key that updates of the Android app are signed with. Only you can see this. If it is deleted, new versions can't be installed over old ones any more."
+            fi
+          else
+            exit 1
+          fi
+          rm tags.txt
+
+      - name: Build a version the test can look into
+        run: |
+          DERNY_TEST=1 npx cap sync android
+          (cd android && ./gradlew --no-daemon assembleRelease)
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Derny-test.apk"
+
+      - name: Build the app
+        run: |
+          npx cap sync android
+          (cd android && ./gradlew --no-daemon assembleRelease)
+          cp android/app/build/outputs/apk/release/app-release.apk Derny.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs Derny.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Derny
+          path: Derny.apk
+
+      - name: Allow the emulator to use the processor's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: pip install "bumble[android]==0.0.236" aiohttp
+      - name: Ride on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api || 35 }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -packet-streamer-endpoint default
+          script: tests/android/run.sh "$RUNNER_TEMP/Derny-test.apk" Derny.apk
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-ride
+          path: tests/android/out
+
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # The tag was made on GitHub together with a release, so only the app is missing.
+            gh release upload "$GITHUB_REF_NAME" Derny.apk --clobber
+            exit
+          fi
+          if last=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2> /dev/null); then
+            git log --reverse --format='- %s' "$last..$GITHUB_REF_NAME" | grep -vxE -- '- [0-9.]+' > notes.md || true
+          else
+            echo "The first version for Android." > notes.md
+          fi
+          printf '\nTo install it, open `Derny.apk` on the phone. [How that works](%s#android-app)\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" >> notes.md
+          gh release create "$GITHUB_REF_NAME" Derny.apk --title "Derny ${GITHUB_REF_NAME#v}" --notes-file notes.md --latest

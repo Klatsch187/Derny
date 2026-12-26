@@ -2,12 +2,16 @@ import { computed, effect, signal } from '@preact/signals';
 import { DemoStrap, DemoTrainer } from '../ble/demo';
 import { BleStrap } from '../ble/strap';
 import { BleTrainer } from '../ble/trainer';
+import type { DeviceMemory } from '../ble/link';
 import type { HeartStrap, Trainer, TrainerReading } from '../ble/types';
+import { kvGet, kvSet } from './db';
 import { profile } from './state';
+
+const memory = (key: string): DeviceMemory => ({ get: () => kvGet<string>(key), set: (id) => void kvSet(key, id) });
 
 /** The trainer and strap in use. They stay connected while moving around the app. */
 
-export const ble = { trainer: new BleTrainer(), strap: new BleStrap() };
+export const ble = { trainer: new BleTrainer(memory('last-trainer')), strap: new BleStrap(memory('last-strap')) };
 
 const demoTrainer = new DemoTrainer(() => profile.value);
 const demoStrap = new DemoStrap(
@@ -43,6 +47,20 @@ export function connectTrainer() {
 export function connectStrap() {
   stopDemo();
   return ble.strap.connectOrChoose();
+}
+
+/** Looks for the devices used last, and connects when they wake up. Returns a way to stop looking. */
+export function rejoinDevices(which: ('trainer' | 'strap')[]) {
+  if (usingDemo.peek()) return () => {};
+  for (const w of which) void ble[w].rejoin();
+  return () => {
+    for (const w of which) ble[w].stopLooking();
+  };
+}
+
+/** Frees the devices for other apps. Derny finds them again. */
+export function letGo() {
+  for (const d of [ble.trainer, ble.strap]) if (d.state.peek() !== 'off' && d.state.peek() !== 'choosing') d.disconnect();
 }
 
 export function startDemo() {

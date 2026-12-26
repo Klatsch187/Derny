@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { dayKey, addDays, weekStart } from '../../lib/metrics/form';
+import { APK, phoneBrowser } from '../../lib/release';
 import { draft, dropDraft, openSession, saveDraftAsRide } from '../../lib/ride/session';
-import { body, form, myWorkouts, prefs, profile, realRides, rides } from '../../lib/store/state';
+import { body, form, myWorkouts, prefs, profile, realRides, rides, savePrefs } from '../../lib/store/state';
 import { LIBRARY } from '../../lib/workout/library';
 import { tryParse } from '../../lib/workout/parse';
 import { planStats } from '../../lib/workout/plan';
@@ -36,6 +37,19 @@ export function Home() {
         </div>
       )}
       <NextRide />
+      {phoneBrowser() && prefs.value.appHint && (
+        <div class="notice">
+          <p>Derny is also an app for your phone. It finds your KICKR by itself and keeps riding while you use other apps.</p>
+          <div class="actions">
+            <a class="btn btn-main btn-small" href={APK}>
+              Download
+            </a>
+            <button class="link small" onClick={() => void savePrefs({ appHint: false })}>
+              Not now
+            </button>
+          </div>
+        </div>
+      )}
       <aside class="home-side">
         <ThisWeek />
         <Body />
@@ -92,7 +106,7 @@ function NextRide() {
     const { segments: s } = tryParse(workout.text);
     return { segments: s, stats: planStats(s, ftp) };
   }, [workout, ftp]);
-  const [ref, size] = useSize<HTMLDivElement>();
+  const [ref, size] = useSize<HTMLElement>();
   const move = (d: number) => setId(list[(index + d + list.length) % list.length]!.id);
   useKeys((e) => {
     if (e.key === 'ArrowLeft') move(-1);

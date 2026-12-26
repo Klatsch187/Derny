@@ -139,6 +139,16 @@ test('saves everything to a file and restores it', async ({ app: page, browser }
   await other.close();
 });
 
+test('points Android phones to the app until told not to', async ({ app: page }) => {
+  const download = page.getByRole('link', { name: 'Download', exact: true });
+  await expect(download).toHaveAttribute('href', 'https://github.com/Klatsch187/Derny/releases/latest/download/Derny.apk');
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await expect(download).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Ride this' })).toBeVisible();
+  await expect(download).toHaveCount(0);
+});
+
 test('opens without a connection', async ({ app: page, context }) => {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(1);

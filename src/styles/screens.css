@@ -832,6 +832,15 @@ tbody tr {
   display: grid;
   gap: 16px;
 }
+.app-qr {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.app-qr img {
+  flex: none;
+  border-radius: 14px;
+}
 .zone-list {
   display: grid;
   margin-top: 22px;

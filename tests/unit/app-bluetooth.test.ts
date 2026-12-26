@@ -1,0 +1,281 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** Android as the plugin presents it: devices advertise, connecting takes time, one operation per device at a time. */
+const phone = vi.hoisted(() => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const uuid = (n: number) => `0000${n.toString(16).padStart(4, '0')}-0000-1000-8000-00805f9b34fb`;
+  const state = {
+    allowed: true,
+    on: true,
+    turnsOn: true,
+    awake: new Set<string>(),
+    linked: new Set<string>(),
+    log: [] as string[],
+    scans: 0,
+    asked: 0,
+    askedForOn: 0,
+    watchers: [] as ((on: boolean) => void)[],
+    switched: (on: boolean) => state.watchers.forEach((fn) => fn(on)),
+    listener: null as ((r: unknown) => void) | null,
+    lost: new Map<string, () => void>(),
+    notify: new Map<string, (v: DataView) => void>(),
+    busy: new Set<string>(),
+    slowConnect: 20,
+  };
+  const DEVICES: Record<string, { name: string; services: number[]; chars: Record<number, number[]> }> = {
+    K1: { name: 'KICKR CORE 2 A1B2', services: [0x1818, 0x1826], chars: { 0x1826: [0x2ad2, 0x2ad9, 0x2ad8], 0x1818: [0x2a63] } },
+    S1: { name: 'TICKR 9F', services: [0x180d], chars: { 0x180d: [0x2a37], 0x180f: [0x2a19] } },
+    X1: { name: 'Somebody’s headphones', services: [0x110b], chars: {} },
+  };
+  const busy = async <T>(id: string, name: string, job: () => T): Promise<T> => {
+    if (!state.linked.has(id)) throw new Error('Not connected to device.');
+    if (state.busy.has(id)) throw new Error('Writing characteristic failed with status code 201.');
+    state.busy.add(id);
+    await wait(5);
+    state.busy.delete(id);
+    state.log.push(`${id} ${name}`);
+    return job();
+  };
+  const air = () => {
+    for (const id of state.awake) if (!state.linked.has(id)) state.listener?.({ device: { deviceId: id, name: DEVICES[id]!.name }, uuids: DEVICES[id]!.services.map(uuid), rssi: -55 });
+  };
+  const BleClient = {
+    disableQueue() {},
+    async initialize() {
+      state.asked++;
+      await wait(5);
+      if (!state.allowed) throw new Error('Permission denied.');
+    },
+    isEnabled: async () => state.on,
+    isLocationEnabled: async () => false,
+    async startEnabledNotifications(fn: (on: boolean) => void) {
+      state.watchers.push(fn);
+    },
+    async requestEnable() {
+      state.askedForOn++;
+      if (!state.turnsOn) throw new Error('requestEnable failed.');
+      state.on = true;
+    },
+    async requestLEScan(_: unknown, fn: (r: unknown) => void) {
+      state.scans++;
+      state.listener = fn;
+    },
+    async stopLEScan() {
+      state.listener = null;
+    },
+    async connect(id: string, lost: () => void) {
+      await wait(state.slowConnect);
+      if (!state.awake.has(id)) throw new Error('Connection timeout.');
+      state.linked.add(id);
+      state.lost.set(id, lost);
+      state.log.push(`${id} connect`);
+    },
+    async disconnect(id: string) {
+      state.linked.delete(id);
+      state.log.push(`${id} disconnect`);
+    },
+    getServices: async (id: string) => Object.entries(DEVICES[id]!.chars).map(([s, c]) => ({ uuid: uuid(+s), characteristics: c.map((x) => ({ uuid: uuid(x) })) })),
+    startNotifications: (id: string, _s: string, c: string, fn: (v: DataView) => void) => busy(id, `notify ${c.slice(4, 8)}`, () => void state.notify.set(`${id} ${c.slice(4, 8)}`, fn)),
+    read: (id: string, _s: string, c: string) => busy(id, `read ${c.slice(4, 8)}`, () => new DataView(new Uint8Array([0, 0, 8, 7, 1, 0]).buffer)),
+    write: (id: string, _s: string, c: string, v: DataView) =>
+      busy(id, `write ${[...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)].join(' ')}`, () => {
+        const op = v.getUint8(0);
+        setTimeout(() => state.notify.get(`${id} ${c.slice(4, 8)}`)?.(new DataView(new Uint8Array([0x80, op, 1]).buffer)), 2);
+      }),
+  };
+  setInterval(air, 10);
+  return { state, BleClient, uuid };
+});
+vi.mock('@capacitor-community/bluetooth-le', () => ({ BleClient: phone.BleClient, numberToUUID: phone.uuid, ScanMode: { SCAN_MODE_LOW_LATENCY: 2 } }));
+
+const store = new Map<string, string>();
+Object.assign(globalThis, { document: { hidden: false }, localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } });
+
+const { startBluetooth } = await import('../../src/native/bluetooth');
+const { chooser } = await import('../../src/lib/ble/chooser');
+const { host } = await import('../../src/lib/host');
+const { BleTrainer } = await import('../../src/lib/ble/trainer');
+const { BleStrap } = await import('../../src/lib/ble/strap');
+
+const until = async (what: () => unknown, ms = 2000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 5))) if (what()) return;
+  throw new Error(`never happened: ${what}`);
+};
+const memory = () => {
+  let id: string | undefined;
+  return { get: async () => id, set: (x: string) => void (id = x) };
+};
+
+describe('Bluetooth in the Android app', () => {
+  const s = phone.state;
+  beforeEach(() => {
+    startBluetooth();
+    host.app = true;
+    store.clear();
+    Object.assign(s, { allowed: true, on: true, turnsOn: true, awake: new Set(['K1', 'S1', 'X1']), linked: new Set(), log: [], scans: 0, asked: 0, askedForOn: 0, slowConnect: 20 });
+  });
+
+  it('lists fitting devices only, connects and controls', async () => {
+    const t = new BleTrainer(memory());
+    const done = t.choose();
+    await until(() => chooser.value?.found.value.length);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(chooser.value!.what).toBe('trainer');
+    expect(chooser.value!.found.value.map((f) => f.name)).toEqual(['KICKR CORE 2 A1B2']);
+    chooser.value!.pick('K1');
+    expect(await done).toBe(true);
+    expect(chooser.value).toBeNull();
+    t.setPower(210);
+    await until(() => s.log.includes('K1 write 5 210 0'));
+    expect(s.log.filter((l) => l.includes('write'))).toEqual(['K1 write 0', 'K1 write 7', 'K1 write 5 210 0']);
+    expect(s.listener).toBeNull(); // no more scanning
+  });
+
+  it('closing the picker is fine, and trouble is explained', async () => {
+    const t = new BleTrainer(memory());
+    let done = t.choose();
+    await until(() => chooser.value);
+    chooser.value!.cancel();
+    expect(await done).toBe(false);
+    expect(t.problem.value).toBeNull();
+
+    s.allowed = false;
+    expect(await t.choose()).toBe(false);
+    expect(t.problem.value).toContain('Nearby devices');
+
+    Object.assign(s, { allowed: true, on: false, turnsOn: false });
+    expect(await t.choose()).toBe(false);
+    expect(t.problem.value).toBe('Bluetooth is off. Turn it on and try again.');
+
+    s.turnsOn = true; // Android asks, and the rider agrees
+    done = t.choose();
+    await until(() => chooser.value?.found.value.length);
+    chooser.value!.pick('K1');
+    expect(await done).toBe(true);
+    expect(t.problem.value).toBeNull();
+  });
+
+  it('mentions location on old Android versions only', async () => {
+    const t = new BleTrainer(memory());
+    vi.stubGlobal('navigator', Object.assign(Object.create(null), { bluetooth: navigator.bluetooth, userAgent: 'Mozilla/5.0 (Linux; Android 11; Pixel 3)' }));
+    expect(await t.choose()).toBe(false);
+    expect(t.problem.value).toContain('while location is on');
+    vi.unstubAllGlobals();
+  });
+
+  it('finds both devices again once they wake up, with one scan', async () => {
+    const [mt, ms] = [memory(), memory()];
+    for (const [link, id] of [[new BleTrainer(mt), 'K1'], [new BleStrap(ms), 'S1']] as const) {
+      const done = link.choose();
+      await until(() => chooser.value?.found.value.length);
+      chooser.value!.pick(id);
+      await done;
+      link.disconnect();
+    }
+    vi.resetModules();
+    s.linked.clear();
+    s.awake = new Set(['S1']);
+    s.scans = 0;
+    s.asked = 0;
+    const fresh = await import('../../src/native/bluetooth'); // the app was closed in between
+    fresh.startBluetooth();
+    const t = new BleTrainer(mt);
+    const h = new BleStrap(ms);
+    void t.rejoin();
+    void h.rejoin();
+    await until(() => h.state.value === 'on');
+    expect(t.looking.value).toBe(true);
+    expect(t.state.value).toBe('connecting');
+    s.awake.add('K1');
+    await until(() => t.state.value === 'on');
+    expect(t.looking.value).toBe(false);
+    expect(s.scans).toBeLessThanOrEqual(3); // Android blocks apps that start more than five in 30 s
+    expect(s.asked).toBe(1);
+  });
+
+  it('stops looking when asked to, without calling it a problem', async () => {
+    const m = memory();
+    const t = new BleTrainer(m);
+    const done = t.choose();
+    await until(() => chooser.value?.found.value.length);
+    chooser.value!.pick('K1');
+    await done;
+    t.sendAway();
+    await t.rejoin();
+    expect(t.state.value).toBe('off'); // sent away means it stays away
+
+    s.awake.clear();
+    vi.resetModules();
+    (await import('../../src/native/bluetooth')).startBluetooth();
+    const u = new BleTrainer(m);
+    void u.rejoin();
+    await until(() => u.looking.value);
+    u.stopLooking();
+    await new Promise((r) => setTimeout(r, 30));
+    expect([u.state.value, u.problem.value, u.looking.value]).toEqual(['off', null, false]);
+  });
+
+  it('asks once to switch Bluetooth back on, and reconnects when it is', async () => {
+    const t = new BleTrainer(memory());
+    const done = t.choose();
+    await until(() => chooser.value?.found.value.length);
+    chooser.value!.pick('K1');
+    await done;
+
+    Object.assign(s, { on: false, turnsOn: false }); // switched off during the ride, and the rider says no
+    s.linked.clear();
+    s.switched(false);
+    s.lost.get('K1')!();
+    await until(() => s.askedForOn === 1);
+    await new Promise((r) => setTimeout(r, 1700)); // two more attempts
+    expect([t.state.value, s.askedForOn]).toEqual(['reconnecting', 1]);
+
+    s.on = true;
+    s.switched(true);
+    await until(() => t.state.value === 'on', 5000);
+    expect(s.listener).toBeNull();
+    t.disconnect();
+  }, 10_000);
+
+  it('looks again after Bluetooth was off and on', async () => {
+    const m = memory();
+    const t = new BleTrainer(m);
+    const done = t.choose();
+    await until(() => chooser.value?.found.value.length);
+    chooser.value!.pick('K1');
+    await done;
+    t.disconnect();
+    s.awake.clear();
+    s.switched(false); // forgets who it heard
+    s.switched(true);
+    void t.rejoin();
+    await until(() => s.listener);
+    s.listener = null; // Android ends the scan without telling
+    s.switched(false);
+    s.awake.add('K1');
+    s.switched(true);
+    await until(() => t.state.value === 'on');
+    t.disconnect();
+  });
+
+  it('keeps commanding the trainer while the strap is out of range', async () => {
+    const t = new BleTrainer(memory());
+    const h = new BleStrap(memory());
+    for (const [link, id] of [[t, 'K1'], [h, 'S1']] as const) {
+      const done = link.choose();
+      await until(() => chooser.value?.found.value.length);
+      chooser.value!.pick(id);
+      await done;
+    }
+    s.awake.delete('S1');
+    s.slowConnect = 1000; // as long as Android tries in vain
+    s.linked.delete('S1');
+    s.lost.get('S1')!();
+    await until(() => h.state.value === 'reconnecting');
+    const from = Date.now();
+    t.setPower(250);
+    await until(() => s.log.includes('K1 write 5 250 0'));
+    expect(Date.now() - from).toBeLessThan(150);
+    h.disconnect();
+  });
+});

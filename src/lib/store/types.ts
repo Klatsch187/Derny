@@ -15,6 +15,8 @@ export interface Prefs {
   sound: boolean;
   voice: boolean;
   autoPause: boolean;
+  /** Point phones to the Android app, until it is waved off. */
+  appHint: boolean;
   lastWorkout: string | null;
 }
 
@@ -40,4 +42,4 @@ export interface Backup {
 }
 
 export const DEFAULT_PROFILE: Profile = { ftp: 200, weight: 75, maxHr: 190, restingHr: 60, set: false, ftpHistory: [], updatedAt: 0 };
-export const DEFAULT_PREFS: Prefs = { sound: true, voice: false, autoPause: true, lastWorkout: null };
+export const DEFAULT_PREFS: Prefs = { sound: true, voice: false, autoPause: true, lastWorkout: null, appHint: true };

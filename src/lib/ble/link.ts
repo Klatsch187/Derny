@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals';
+import { host } from '../host';
 import type { LinkState } from './types';
 
 export type BluetoothSupport = 'ok' | 'browser' | 'insecure';
@@ -10,9 +11,11 @@ export function bluetoothSupport(): BluetoothSupport {
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+class TimeoutError extends Error {}
+
 function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(message)), ms);
+    const timer = setTimeout(() => reject(new TimeoutError(message)), ms);
     p.then(
       (v) => (clearTimeout(timer), resolve(v)),
       (e) => (clearTimeout(timer), reject(e)),
@@ -23,6 +26,15 @@ function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> 
 /** Thrown by `setup` when trying again won't help. */
 export class FatalLinkError extends Error {}
 
+/** Where a link keeps the id of the device it used last. */
+export interface DeviceMemory {
+  get(): Promise<string | undefined>;
+  set(id: string): void;
+}
+
+const CONNECT_MS = 20_000;
+const LOOK_MS = 3 * 60_000;
+
 /**
  * One Bluetooth device: the picker, the connection, and getting it back when it drops.
  * Subclasses subscribe to their characteristics in `setup`, which runs on every (re)connection.
@@ -32,18 +44,24 @@ export abstract class BleLink {
   readonly state = signal<LinkState>('off');
   readonly name = signal('');
   readonly problem = signal<string | null>(null);
+  /** True while waiting for the device used last to wake up or come into range. */
+  readonly looking = signal(false);
 
   private device: BluetoothDevice | null = null;
   private wanted = false;
   private generation = 0;
   private quickFailed = false;
+  private sentAway = false;
+
+  constructor(private readonly memory?: DeviceMemory) {}
 
   protected abstract request(): RequestDeviceOptions;
   protected abstract setup(server: BluetoothRemoteGATTServer): Promise<void>;
   protected teardown(): void {}
 
-  /** Opens the browser's picker. Must be called from a tap or click. */
+  /** Opens the device picker. In a browser this must be called from a tap or click. */
   async choose(): Promise<boolean> {
+    this.stopLooking();
     this.problem.value = null;
     const before = this.state.value;
     this.state.value = 'choosing';
@@ -57,14 +75,13 @@ export abstract class BleLink {
       if (err.name !== 'AbortError' && !/cancel/i.test(err.message)) this.problem.value = explain(err);
       return false;
     }
-    if (this.device && this.device !== device) this.drop();
-    this.device = device;
-    device.addEventListener('gattserverdisconnected', this.onDropped);
+    this.sentAway = false;
+    this.use(device);
     return this.connect();
   }
 
   /** Connects to the device picked earlier, without the picker. */
-  async connect(): Promise<boolean> {
+  async connect(patience = CONNECT_MS): Promise<boolean> {
     const device = this.device;
     if (!device?.gatt) return false;
     this.teardown();
@@ -72,15 +89,20 @@ export abstract class BleLink {
     this.name.value = device.name || 'Unnamed device';
     this.state.value = 'connecting';
     this.problem.value = null;
+    const generation = ++this.generation;
     try {
-      await this.open(++this.generation);
+      await this.open(generation, patience);
+      if (generation !== this.generation) return false;
+      this.memory?.set(device.id);
       return true;
     } catch (e) {
+      if (generation !== this.generation) return false; // cancelled, or something newer is going on
       this.wanted = false;
       this.teardown();
       device.gatt.disconnect();
       this.state.value = 'off';
-      this.problem.value = explain(e as Error);
+      // Not finding the device we looked for by ourselves isn't an error.
+      this.problem.value = this.looking.value && e instanceof TimeoutError ? null : explain(e as Error);
       return false;
     }
   }
@@ -90,6 +112,7 @@ export abstract class BleLink {
    * by then the browser no longer counts this tap, so it can't be opened right away.
    */
   async connectOrChoose(): Promise<boolean> {
+    if (host.app) return this.choose(); // it reconnects by itself, so a tap means "another one"
     if (this.device && !this.quickFailed) {
       const ok = await this.connect();
       this.quickFailed = !ok;
@@ -97,6 +120,34 @@ export abstract class BleLink {
     }
     this.quickFailed = false;
     return this.choose();
+  }
+
+  /**
+   * Looks for the device used last and connects as soon as it wakes up, without asking.
+   * Only where that is possible: in the Android app, and in browsers with `getDevices`.
+   */
+  async rejoin(): Promise<void> {
+    if (!this.memory || this.state.value !== 'off' || this.sentAway || !navigator.bluetooth?.getDevices) return;
+    const id = await this.memory.get();
+    const device = id && (await navigator.bluetooth.getDevices()).find((d) => d.id === id);
+    if (!device || this.state.value !== 'off') return;
+    this.use(device);
+    this.looking.value = true;
+    await this.connect(LOOK_MS);
+    this.looking.value = false;
+  }
+
+  stopLooking() {
+    if (!this.looking.value) return;
+    this.looking.value = false;
+    this.disconnect();
+  }
+
+  /** The rider doesn't want this device now, so don't look for it again by ourselves. */
+  sendAway() {
+    this.sentAway = true;
+    this.looking.value = false;
+    this.disconnect();
   }
 
   disconnect() {
@@ -115,17 +166,24 @@ export abstract class BleLink {
     this.onDropped();
   }
 
-  private drop() {
-    this.device?.removeEventListener('gattserverdisconnected', this.onDropped);
-    this.disconnect();
-    this.device = null;
+  private use(device: BluetoothDevice) {
+    if (this.device && this.device !== device) {
+      this.device.removeEventListener('gattserverdisconnected', this.onDropped);
+      this.disconnect();
+    }
+    this.device = device;
+    device.addEventListener('gattserverdisconnected', this.onDropped);
   }
 
-  private async open(generation: number) {
+  private async open(generation: number, patience = CONNECT_MS) {
     const gatt = this.device!.gatt!;
-    const server = await withTimeout(gatt.connect(), 20000, 'It did not answer. Move closer and wake it up by turning the pedals.');
+    const server = await withTimeout(gatt.connect(), patience, 'It did not answer. Move closer and wake it up by turning the pedals.');
     if (generation !== this.generation) return;
-    await withTimeout(this.setup(server), 30000, 'It connected but did not answer. Accept the pairing request if there is one, close other apps that use the device, and try again.');
+    await withTimeout(
+      this.setup(server),
+      30000,
+      'It connected but did not answer. Accept the pairing request if there is one, close other apps that use the device, and try again.',
+    );
     if (generation !== this.generation) return;
     this.state.value = 'on';
     this.problem.value = null;
@@ -161,7 +219,10 @@ export abstract class BleLink {
 function explain(e: Error): string {
   if (/not paired|not authorized|authentication|encryption/i.test(e.message)) return 'This device wants to be paired first. Accept the pairing request, then connect again.';
   if (/adapter|low energy|powered/i.test(e.message)) return 'Bluetooth is off. Turn it on and try again.';
-  if (/denied|permission to scan/i.test(e.message)) return 'The browser may not look for devices. Allow it in the system settings, on Android under Nearby devices.';
+  if (/denied|permission to scan/i.test(e.message)) {
+    return host.app ? 'Derny may not look for devices. Allow “Nearby devices” in its app settings, up to Android 11 “Location”.' : 'The browser may not look for devices. Allow it in the system settings, on Android under Nearby devices.';
+  }
+  if (/location is turned off/i.test(e.message)) return 'This Android version only finds Bluetooth devices while location is on. Turn it on and try again.';
   if (/disabled/i.test(e.message)) return 'Bluetooth for web pages is switched off in this browser.';
   if (e.name === 'SecurityError') return 'The browser blocked Bluetooth for this page. Allow it in the site settings.';
   if (e.name === 'NetworkError') return 'The connection failed. Make sure no other app is using the device, then try again.';

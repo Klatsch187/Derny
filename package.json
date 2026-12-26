@@ -1,6 +1,6 @@
 {
   "name": "derny",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Indoor training app for the Wahoo KICKR: runs my workouts over Bluetooth and tracks rides and health metrics",
@@ -15,6 +15,9 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@capacitor-community/bluetooth-le": "^9.0.0",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
     "@fontsource-variable/anybody": "^6.0.0",
     "@fontsource-variable/instrument-sans": "^6.0.0",
     "@preact/signals": "^2.12.0",
@@ -22,6 +25,8 @@
     "preact": "^11.3.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
     "@garmin/fitsdk": "^21.223.0",
     "@playwright/test": "^1.66.1",
     "@preact/preset-vite": "^2.10.6",

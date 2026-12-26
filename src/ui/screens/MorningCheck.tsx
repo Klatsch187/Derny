@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { host } from '../../lib/host';
 import { dayKey } from '../../lib/metrics/form';
 import { cleanRr, rmssd } from '../../lib/metrics/heart';
 import { mean } from '../../lib/metrics/power';
@@ -31,11 +32,7 @@ export function MorningCheck() {
     if (phase !== 'running') return;
     beats.current = [];
     const from = performance.now();
-    let lock: WakeLockSentinel | null = null;
-    void navigator.wakeLock?.request('screen').then(
-      (l) => (lock = l),
-      () => {},
-    );
+    void host.keepAwake(true);
     const now = () => (performance.now() - from) / 1000;
     const off = strap.peek().onBeats((rr) => {
       if (now() > SETTLE) for (const x of rr) beats.current.push({ t: now() - SETTLE, rr: x });
@@ -47,7 +44,7 @@ export function MorningCheck() {
     return () => {
       off();
       clearInterval(timer);
-      void lock?.release();
+      void host.keepAwake(false);
     };
   }, [phase]);
 

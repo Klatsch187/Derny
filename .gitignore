@@ -5,3 +5,5 @@ coverage
 .DS_Store
 .vite
 tests/e2e/out
+tests/android/out
+__pycache__

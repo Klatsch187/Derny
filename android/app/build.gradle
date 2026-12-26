@@ -1,0 +1,47 @@
+import groovy.json.JsonSlurper
+
+apply plugin: 'com.android.application'
+
+// The version comes from package.json, like in the web app.
+def appVersion = new JsonSlurper().parse(file('../../package.json')).version as String
+def (major, minor, patch) = appVersion.tokenize('.').collect { it as int }
+
+// Set by .github/workflows/android.yml. Without it the app is signed with this computer's debug key.
+def keystorePath = System.getenv('DERNY_KEYSTORE')
+
+android {
+    namespace = "io.github.klatsch187.derny"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "io.github.klatsch187.derny"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode major * 10000 + minor * 100 + patch
+        versionName appVersion
+    }
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('DERNY_KEYSTORE_PASSWORD')
+                keyAlias 'derny'
+                keyPassword System.getenv('DERNY_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = keystorePath ? signingConfigs.release : signingConfigs.debug
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:$rootProject.ext.androidxAppCompatVersion"
+    implementation "androidx.core:core-splashscreen:$rootProject.ext.coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+}
+
+apply from: 'capacitor.build.gradle'

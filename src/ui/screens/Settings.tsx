@@ -1,9 +1,10 @@
 import { useRef, useState } from 'preact/hooks';
 import { saveFile } from '../../lib/files/save';
+import { host } from '../../lib/host';
 import { dayKey } from '../../lib/metrics/form';
 import { POWER_ZONES } from '../../lib/metrics/zones';
+import { APK, newVersion, phoneBrowser, REPO, VERSION } from '../../lib/release';
 import { deleteRide, makeBackup, prefs, profile, readBackup, rides, savePrefs, saveProfile } from '../../lib/store/state';
-import type { Prefs } from '../../lib/store/types';
 import { newRepoUrl, tokenUrl } from '../../lib/sync/github';
 import { config, connectRepo, disconnectRepo, lastSync, syncError, syncing, syncNow } from '../../lib/sync/auto';
 import { NumberField } from '../components/NumbersSheet';
@@ -56,11 +57,16 @@ export function Settings() {
       </section>
 
       <DemoRides />
+
+      <section>
+        <h2>{host.app ? 'About' : 'Android app'}</h2>
+        <AppInfo />
+      </section>
     </div>
   );
 }
 
-function Toggle({ k, title, text }: { k: Exclude<keyof Prefs, 'lastWorkout'>; title: string; text: string }) {
+function Toggle({ k, title, text }: { k: 'sound' | 'voice' | 'autoPause'; title: string; text: string }) {
   return (
     <button class="switch" role="switch" aria-checked={prefs.value[k]} onClick={() => void savePrefs({ [k]: !prefs.value[k] })}>
       <span>
@@ -135,7 +141,7 @@ function GitHub() {
           </a>{' '}
           that may only read and write the contents of that repository.
         </li>
-        <li>Enter both here. The token stays in this browser.</li>
+        <li>Enter both here. The token stays on this device.</li>
       </ol>
       <div class="grid-fields">
         <label class="field">
@@ -177,7 +183,7 @@ function BackupFile() {
         <input
           ref={input}
           type="file"
-          accept=".json,application/json"
+          accept={host.fileTypes('.json,application/json')}
           hidden
           onChange={async (e) => {
             const f = e.currentTarget.files?.[0];
@@ -193,6 +199,53 @@ function BackupFile() {
         />
       </div>
       {message && <p role="status">{message}</p>}
+    </div>
+  );
+}
+
+function AppInfo() {
+  if (host.app) {
+    return (
+      <div class="rows-gap">
+        {newVersion.value && (
+          <div>
+            <a class="btn btn-main" href={APK} target="_blank" rel="noreferrer">
+              Download Derny {newVersion.value}
+            </a>
+          </div>
+        )}
+        <p>
+          This is Derny {VERSION}. See{' '}
+          <a href={`${REPO}/releases`} target="_blank" rel="noreferrer">
+            what's new
+          </a>{' '}
+          or{' '}
+          <a href={REPO} target="_blank" rel="noreferrer">
+            the source code
+          </a>
+          .{!newVersion.value && ' The app tells you when there is a new version.'}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div class="rows-gap">
+      <p>On an Android phone Derny also runs as an app. It finds your KICKR by itself, keeps riding while you use other apps, and can shrink to a small window on top of them.</p>
+      {phoneBrowser() ? (
+        <div>
+          <a class="btn" href={APK}>
+            Download for Android
+          </a>
+        </div>
+      ) : (
+        <div class="app-qr">
+          <img src="./app-qr.svg" width="148" height="148" alt="" />
+          <p>
+            Scan this with the phone's camera, or <a href={APK}>download the file</a> and send it to the phone.
+          </p>
+        </div>
+      )}
+      <p class="soft">Rides you did here stay here. To take them along, save a backup file and restore it in the app, or connect both to the training log on GitHub.</p>
     </div>
   );
 }

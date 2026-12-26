@@ -32,11 +32,11 @@
   line-height: 1.35;
   color: var(--chalk-2);
 }
-.ride-popout {
+.ride-popout:not([data-app]) {
   display: none;
 }
 @media (min-width: 860px) {
-  .ride-popout {
+  .ride-popout:not([data-app]) {
     display: inline-grid;
   }
 }
@@ -318,6 +318,28 @@
 }
 .device-icon {
   flex: none;
+}
+.found {
+  display: grid;
+  gap: 8px;
+}
+.found-device {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 60px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background: var(--bank-high);
+  text-align: left;
+}
+.found-device b {
+  flex: 1;
+}
+.found-device:active {
+  background: var(--chalk);
+  color: var(--ink);
 }
 .device-problem {
   flex-basis: 100%;

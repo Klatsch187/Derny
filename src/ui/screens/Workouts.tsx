@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
+import { host } from '../../lib/host';
 import { myWorkouts, profile, saveWorkout } from '../../lib/store/state';
 import { importFile } from '../../lib/workout/files';
 import { LIBRARY } from '../../lib/workout/library';
@@ -65,7 +66,7 @@ export function Workouts() {
             type="file"
             multiple
             hidden
-            accept=".zwo,.xml,.erg,.mrc,.txt,text/plain,application/xml"
+            accept={host.fileTypes('.zwo,.xml,.erg,.mrc,.txt,text/plain,application/xml')}
             onChange={(e) => {
               void take(Array.from(e.currentTarget.files ?? []));
               e.currentTarget.value = '';

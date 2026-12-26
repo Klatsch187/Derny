@@ -1,6 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { render } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
+import { host } from '../../lib/host';
 import { heartZone, powerZone } from '../../lib/metrics/zones';
 import { BIAS, GRADE } from '../../lib/ride/engine';
 import { closeSession, type RideSession } from '../../lib/ride/session';
@@ -98,6 +99,7 @@ export function RideScreen({ session: s }: { session: RideSession }) {
     }
   };
 
+  if (host.small.value) return <Mini s={s} />;
   return (
     <div class="ride" data-phase={phase}>
       <header class="ride-top">
@@ -123,8 +125,8 @@ export function RideScreen({ session: s }: { session: RideSession }) {
         <button class="icon-btn" aria-label={prefs.value.sound ? 'Turn sound off' : 'Turn sound on'} onClick={() => s.setSound(!prefs.value.sound)}>
           <IconSound on={prefs.value.sound} />
         </button>
-        {'documentPictureInPicture' in window && (
-          <button class="icon-btn ride-popout" aria-label="Show in a small window on top" onClick={() => void popOut(s)}>
+        {(host.popOut || 'documentPictureInPicture' in window) && (
+          <button class="icon-btn ride-popout" data-app={host.app ? '' : undefined} aria-label="Show in a small window on top" onClick={() => (host.popOut ? host.popOut() : void popOut(s))}>
             <IconPopOut />
           </button>
         )}

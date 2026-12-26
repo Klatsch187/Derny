@@ -18,8 +18,11 @@ export interface Device {
   readonly state: ReadonlySignal<LinkState>;
   readonly name: ReadonlySignal<string>;
   readonly problem: ReadonlySignal<string | null>;
+  /** True while waiting for the device used last to wake up. */
+  readonly looking: ReadonlySignal<boolean>;
   readonly simulated: boolean;
-  disconnect(): void;
+  /** Disconnects because the rider asked for it. */
+  sendAway(): void;
 }
 
 export interface Trainer extends Device {

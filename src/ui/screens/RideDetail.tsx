@@ -162,7 +162,7 @@ export function RideDetail({ id }: { id: string }) {
       <div class="actions detail-wide">
         {data && (
           <>
-            <button class="btn" onClick={() => saveFile(`${file}.fit`, encodeFit(ride, data) as BlobPart, 'application/vnd.ant.fit')}>
+            <button class="btn" onClick={() => saveFile(`${file}.fit`, encodeFit(ride, data), 'application/vnd.ant.fit')}>
               Save .fit for Strava or Garmin
             </button>
             <button class="btn btn-line" onClick={() => saveFile(`${file}.csv`, encodeCsv(data), 'text/csv')}>
