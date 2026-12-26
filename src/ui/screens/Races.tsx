@@ -6,7 +6,7 @@ import { profile } from '../../lib/store/state';
 import { todayKey } from '../../lib/today';
 import type { Segment } from '../../lib/workout/types';
 import { FitnessHead } from '../components/FitnessHead';
-import { NumberField } from '../components/NumbersSheet';
+import { NumberField, NumbersSheet } from '../components/NumbersSheet';
 import { showTime, TimeField } from '../components/TimeField';
 import { Velodrome } from '../components/Velodrome';
 import { longDay, one } from '../format';
@@ -59,6 +59,7 @@ function shape(race: Race, legs: Legs, r: Racer): Segment[] {
 export function Races() {
   const setup = profile.value.race;
   const [id, setId] = useState<RaceId>(setup?.id ?? planned.value?.id ?? 'olympic');
+  const [asking, setAsking] = useState(false);
   const [ref, { width }] = useSize<HTMLDivElement>();
   const race = raceOf(id);
   const r = racer.value;
@@ -108,6 +109,16 @@ export function Races() {
           )}
         </div>
         <div class="detail-side">
+          {!profile.value.set && (
+            <div class="notice">
+              <p>
+                Derny doesn’t know you yet, so this is for somebody with {r.ftp} W and {one(r.kg)} kg.
+              </p>
+              <button class="btn btn-small btn-line" onClick={() => setAsking(true)}>
+                Enter my numbers
+              </button>
+            </div>
+          )}
           {gaps.length > 0 && <Ask gaps={gaps} />}
           <Splits race={race} legs={legs} r={r} />
           <Later race={race} r={r} known={!gaps.length} now={legs} />
@@ -122,6 +133,7 @@ export function Races() {
         A prediction knows your power, your weight and the course, not the wind, the heat or how well you slept. {endurance.value.longest ? '' : 'It gets better when Derny has seen a few of your long rides. '}
         <a href={href('/fitness/about')}>How Derny works this out</a>
       </p>
+      {asking && <NumbersSheet onClose={() => setAsking(false)} />}
     </div>
   );
 }

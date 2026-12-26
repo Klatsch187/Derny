@@ -30,8 +30,8 @@ export interface Seen {
   evidence: Evidence | null;
   /** Best average power by duration. */
   peaks: Record<number, number>;
-  /** What a finished test said. */
-  test?: { ftp: number; kind: 'ramp' | '20min' };
+  /** What a test said. `sure` is false if nothing shows that the rider went all out: it may have been cut short. */
+  test?: { ftp: number; kind: 'ramp' | '20min'; sure?: boolean };
   /** How hard it felt, 1 to 10. */
   effort?: number;
 }
@@ -187,9 +187,10 @@ function points(e: Evidence, ftp: number): Point[] {
   return [...seen.values()].slice(0, 5);
 }
 
-export function learn(rider: Rider, rides: Seen[], said: Said[] = []): Fitness {
-  const list: { at: number; ride?: Seen; said?: Said }[] = [...rides.map((ride) => ({ at: ride.at, ride })), ...said.map((s) => ({ at: s.at, said: s }))].sort((a, b) => a.at - b.at);
-  const first = list[0];
+/** `active` are the times of other trainings, which say nothing about power but keep the rider fit. */
+export function learn(rider: Rider, rides: Seen[], said: Said[] = [], active: number[] = []): Fitness {
+  const list: { at: number; ride?: Seen; said?: Said }[] = [...rides.map((ride) => ({ at: ride.at, ride })), ...said.map((s) => ({ at: s.at, said: s })), ...active.map((at) => ({ at }))].sort((a, b) => a.at - b.at);
+  const first = list.find((x) => x.ride || x.said);
   const start = first?.said?.ftp ?? first?.ride?.ftp ?? rider.ftp;
   const reserve = rider.maxHr - rider.restingHr;
   const f = new Filter([Math.log(start), rider.restingHr + 0.86 * reserve, rider.restingHr + 0.2 * reserve, 0, 0, 0], [DOUBT.start, DOUBT.hot[rider.maxHrFrom], DOUBT.idle, DOUBT.scale, DOUBT.lately, 0]);
@@ -199,6 +200,7 @@ export function learn(rider: Rider, rides: Seen[], said: Said[] = []): Fitness {
   let ridden = first?.at ?? 0;
 
   for (const x of list) {
+    if (!first || x.at < first.at) continue;
     const before = f.ftp;
     const because: Lesson['because'] = {};
     const step = (why: Reason, fn: () => void) => {
@@ -220,6 +222,10 @@ export function learn(rider: Rider, rides: Seen[], said: Said[] = []): Fitness {
       step('break', () => (f.x[FTP]! -= lost));
       f.p[FTP]![FTP]! += sq(lost * 0.6);
       ridden = x.at - BREAK.after * DAY;
+    }
+    if (!x.ride && !x.said) {
+      ridden = x.at;
+      continue;
     }
 
     const lesson: Lesson = { id: x.ride?.id ?? null, at: x.at, before, after: before, doubt: f.doubt, because, pulse: [0, 0] };
@@ -269,13 +275,14 @@ export function learn(rider: Rider, rides: Seen[], said: Said[] = []): Fitness {
         }
       }
 
-      if (r.test) {
+      const test = r.test && (r.test.sure !== false || r.test.ftp >= f.ftp) ? r.test : null;
+      if (test) {
         count.tests++;
-        step('test', () => f.see([1, 0, 0, 0, 0, 0], Math.log(r.test!.ftp) - f.x[FTP]!, DOUBT[r.test!.kind], 4));
+        step('test', () => f.see([1, 0, 0, 0, 0, 0], Math.log(test.ftp) - f.x[FTP]!, DOUBT[test.kind], 4));
       } else {
         const proven = Math.max(0, ...Object.entries(r.peaks).filter(([d]) => +d >= 180 && +d <= 3600).map(([d, w]) => ftpBehind(w, +d)));
         if (proven > f.ftp) step('best', () => f.see([1, 0, 0, 0, 0, 0], Math.log(proven / f.ftp), DOUBT.best));
-        if (rated !== undefined && e) {
+        if (rated !== undefined && e && !r.test) {
           const want = effort();
           // The slope of the expectation: how many points one more percent of FTP would have saved.
           const slope = (expectedEffort(e.strain, r.ftp / f.ftp / 1.02) - expectedEffort(e.strain, (r.ftp / f.ftp) * 1.02)) / (2 * Math.log(1.02));

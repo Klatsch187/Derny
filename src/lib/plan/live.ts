@@ -99,11 +99,13 @@ export const moveSession = (id: string, date: string) =>
     return { ...rest, date, ...(was === date ? {} : { was }) };
   });
 
-export const skipSession = (id: string, skipped: boolean) =>
-  change(id, (s) => {
+export async function skipSession(id: string, skipped: boolean) {
+  await change(id, (s) => {
     const { skipped: _, ...rest } = s;
     return skipped ? { ...rest, skipped } : rest;
   });
+  await adaptPlan();
+}
 
 export async function linkRide(id: string, rideId: string | null) {
   await change(id, (s) => {
@@ -176,10 +178,11 @@ export async function undoResult(s: Session) {
 
 /* ---------- learning from what was done ---------- */
 
-/** How a training of the plan went, or null if it isn't done or says nothing about the next one. */
+/** How a training of the plan went, or null if it is still to come or says nothing about the next one. */
 export function wentOf(s: Session): Went | null {
   const r = resultOf(s);
-  if (!r) return null;
+  // Nobody can climb a ladder by leaving rungs out.
+  if (!r) return statusOf(s) === 'open' ? null : { outcome: 'missed', shift: -1 };
   if (r.activity) return judgeSession(s.effort, { share: r.activity.minutes / Math.max(1, s.minutes), effort: r.activity.effort, gaveWay: 0, ftp: 0 });
   // Another ride that only counts for this training was about something else.
   const ride = r.ride!;

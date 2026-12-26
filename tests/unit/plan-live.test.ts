@@ -353,6 +353,19 @@ describe('A plan in use', () => {
       expect(currentInput(state.plan.value!, addDays(two.date, 1)).progress!.levels[family]).toBe(a);
     });
 
+    it('lets a training that was left out come again before it gets longer', async () => {
+      const before = levels();
+      const [one, two] = ladder() as [Session, Session];
+      await skipSession(one.id, true);
+      expect(levels().slice(1)).toEqual(before.slice(1).map((n) => n - 1));
+      expect(adjustmentOf(state.plan.value!, findSession(two.id)!)).toMatchObject({ up: false, outcome: 'missed', after: { id: one.id } });
+      await skipSession(one.id, false);
+      expect(levels()).toEqual(before);
+      at(addDays(one.date, 1));
+      await adaptPlan();
+      expect(levels()[1]).toBe(before[1]! - 1);
+    });
+
     it('leaves alone what the rider has changed, and what is over', async () => {
       const [one, two] = ladder() as [Session, Session];
       await easeSession(two.id);

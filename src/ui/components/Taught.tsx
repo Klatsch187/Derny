@@ -1,4 +1,4 @@
-import { better, changeBy, fitness, lessonOf, undoChange } from '../../lib/fitness/now';
+import { better, changeBy, ENOUGH, fitness, lessonOf, undoChange } from '../../lib/fitness/now';
 import type { Lesson } from '../../lib/fitness/learn';
 import { adjustmentOf, findSession, rateRide, statusOf, wentOf } from '../../lib/plan/live';
 import type { Session } from '../../lib/plan/types';
@@ -52,7 +52,7 @@ export function Taught({ ride }: { ride: Ride }) {
   const s = ride.workoutId?.startsWith(PLANNED) ? findSession(ride.workoutId.slice(PLANNED.length)) : null;
   const next = newest ? planned(s) : null;
   const fresh = newest && Date.now() - ride.startedAt < 3 * DAY;
-  if (!ride.effort && fresh) {
+  if (!ride.effort && fresh && ride.summary.seconds >= ENOUGH) {
     return (
       <div class="notice taught">
         <h2>How hard was it?</h2>

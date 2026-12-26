@@ -44,10 +44,11 @@ test('asks how hard a ride was, moves the FTP, and takes that back', async ({ ap
   await expect(card.getByRole('heading')).toHaveText('What this ride tells');
   await expect(card).toContainText(/Your heart beat \d+ times a minute slower than Derny expected/);
   await expect(card).toContainText('It felt easier than it should have.');
-  await expect(card).toContainText('Your FTP went from 200 to 206 W.');
+  // It was only a guess, so it makes way at once.
+  await expect(card).toContainText(/Your FTP went from 200 to 2[1-4]\d W\./);
   // Changing the answer starts again from where the FTP was.
   await page.locator('.feel').getByRole('button', { name: '4, moderate' }).click();
-  await expect(card).toContainText(/Your FTP went from 200 to 20\d W\./);
+  await expect(card).toContainText(/Your FTP went from 200 to 2[0-4]\d W\./);
   await card.getByRole('button', { name: 'Keep 200 W' }).click();
   await expect(card).toContainText('Your FTP stays at 200 W.');
   await page.goto('/#/settings');

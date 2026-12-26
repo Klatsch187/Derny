@@ -2,28 +2,40 @@ import { computed } from '@preact/signals';
 import { dayKey } from '../metrics/form';
 import { ftpFromTest } from '../ride/summary';
 import type { Ride } from '../ride/types';
-import { findRide, plan, profile, putProfile, putRide, realRides, rideData, saveProfile } from '../store/state';
+import { activities, findRide, plan, profile, putProfile, putRide, realRides, rideData, saveProfile } from '../store/state';
 import { DEFAULT_PROFILE } from '../store/types';
 import { evidenceOf } from './evidence';
 import { follow, learn, type Fitness, type Lesson, type Rider, type Said, type Seen } from './learn';
 
 /** The rider's fitness as Derny sees it now, and how a new ride moves the numbers that training is based on. */
 
+const DAY = 86_400_000;
 const startOf = (day: string) => {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return new Date(y, m - 1, d).getTime();
 };
 
-/** A finished test, with the FTP it stands for. */
+/** Seconds from which on a ride is long enough to be asked how hard it was. */
+export const ENOUGH = 600;
+
+/**
+ * A test, with the FTP it stands for. A low result only counts if the rider has used it, or if the ride shows that it
+ * was everything they had. Otherwise the doorbell may have rung.
+ */
 const testOf = (r: Ride): Seen['test'] => {
   const kind = r.test;
   const result = kind ? ftpFromTest(kind, r.summary) : null;
-  return kind && result ? { ftp: result.ftp, kind } : undefined;
+  if (!kind || !result) return undefined;
+  const { ftpHistory, maxHr } = profile.value;
+  const day = dayKey(new Date(r.startedAt));
+  const used = ftpHistory.some((h) => h.ftp === result.ftp && (h.ride === r.id || (!h.at && h.date === day)));
+  return { ftp: result.ftp, kind, sure: used || (r.effort ?? 0) >= 9 || (r.summary.evidence?.top ?? 0) >= 0.92 * maxHr };
 };
 
 const seenFrom = (r: Ride): Seen => {
   const test = testOf(r);
-  return { id: r.id, at: r.startedAt, ftp: r.ftp, evidence: r.summary.evidence ?? null, peaks: r.summary.peaks, ...(test ? { test } : {}), ...(r.effort ? { effort: r.effort } : {}) };
+  const effort = r.effort && r.summary.seconds >= ENOUGH ? r.effort : 0;
+  return { id: r.id, at: r.startedAt, ftp: r.ftp, evidence: r.summary.evidence ?? null, peaks: r.summary.peaks, ...(test ? { test } : {}), ...(effort ? { effort } : {}) };
 };
 
 const seen = computed(() => realRides.value.map(seenFrom));
@@ -49,7 +61,10 @@ const rider = computed((): Rider => {
   return { ftp, maxHr, restingHr, maxHrFrom: top >= maxHr - 3 ? 'seen' : untouched ? 'guess' : 'said' };
 });
 
-export const fitness = computed((): Fitness => learn(rider.value, seen.value, said.value));
+/** Rides outside, runs and swims keep a rider fit too, although they show no watts. */
+const active = computed(() => activities.value.filter((a) => a.sport !== 'strength' && a.minutes >= 20).map((a) => startOf(a.date) + DAY / 2));
+
+export const fitness = computed((): Fitness => learn(rider.value, seen.value, said.value, active.value));
 
 export const lessonOf = (id: string): Lesson | null => fitness.value.lessons.find((l) => l.id === id) ?? null;
 
@@ -78,8 +93,8 @@ export async function learnFrom(id: string): Promise<void> {
   // Something newer has moved the FTP since.
   if (mine && p.ftp !== mine.ftp) return;
   const base = mine?.from ?? p.ftp;
-  // Without any other entry the FTP is the number that Derny started with, and nobody's.
-  const sure = p.ftpHistory.some((h) => h.ride !== id);
+  // Without any other entry the FTP is the number that Derny started with. A guess isn't worth more: both make way at once.
+  const sure = p.ftpHistory.some((h) => h.ride !== id && !h.guess);
   const next = follow(base, fitness.value, sure) ?? base;
   if (next === p.ftp) return;
   if (next !== base) return saveProfile({ ftp: next }, { by: 'rides', ride: id, from: base });

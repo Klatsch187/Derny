@@ -108,7 +108,7 @@ function Page({ s }: { s: Session }) {
         )}
         {moved && status === 'open' && (
           <p class="notice">
-            Derny has adjusted this one: the plan had {moved.was}, but {moved.after.name} on {day(moved.after.date)} was {moved.outcome === 'easy' ? 'easy for you' : 'too hard'}.
+            Derny has adjusted this one: the plan had {moved.was}, but {moved.outcome === 'missed' ? `you left out ${moved.after.name} on ${day(moved.after.date)}` : `${moved.after.name} on ${day(moved.after.date)} was ${moved.outcome === 'easy' ? 'easy for you' : 'too hard'}`}.
           </p>
         )}
         {s.full && status === 'open' && (

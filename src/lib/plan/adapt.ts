@@ -10,8 +10,8 @@ import type { Content, Plan, PlanInput, Session } from './types';
  * Adjusts the hard trainings that are still to come to how the last ones went.
  *
  * Every kind of intervals has a ladder, and the plan climbs it one rung at a time. Whether that is too fast or too
- * slow shows in the rides: what was too hard comes again before it gets longer, what couldn't be finished goes one
- * rung down, and what was much too easy lets the rider skip one. In a study with 30 runners, those whose plan was
+ * slow shows in the rides: what was too hard or left out comes again before it gets longer, what couldn't be finished
+ * goes one rung down, and what was much too easy lets the rider skip one. In a study with 30 runners, those whose plan was
  * adjusted twice a week to how they were doing got 6.2% faster over 10 km, the others with a fixed plan 2.9%
  * (Nuuttila and others, 2022).
  *
@@ -19,7 +19,7 @@ import type { Content, Plan, PlanInput, Session } from './types';
  * twice, a ride that has moved the FTP moves the ladder by less.
  */
 
-export type Outcome = 'failed' | 'hard' | 'right' | 'easy';
+export type Outcome = 'failed' | 'hard' | 'right' | 'easy' | 'missed';
 
 /** How a finished training went. */
 export interface Went {

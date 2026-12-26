@@ -111,8 +111,21 @@ describe('Learning from rides', () => {
     expect(best.lessons.at(-1)!.because.best).toBeGreaterThan(0.05);
     const short = { ...seen(easy, 200, body, 1), peaks: { 1200: 190 } };
     expect(learn(rider, [short], said).lessons.at(-1)!.because.best).toBeUndefined();
-    const back = learn(rider, [seen(easy, 200, body, 1), seen(easy, 200, body, 41)], said);
-    expect(back.lessons.at(-1)!.because.break).toBeCloseTo(-0.045, 3);
+    const pause = [seen(easy, 200, body, 1), seen(easy, 200, body, 41)];
+    expect(learn(rider, pause, said).lessons.at(-1)!.because.break).toBeCloseTo(-0.045, 3);
+    // Whoever rides outside or runs in between doesn't lose it.
+    const outside = [10, 20, 30].map((d) => d * 86_400_000);
+    expect(learn(rider, pause, said, outside).lessons.at(-1)!.because.break).toBeCloseTo(-0.0015, 3);
+  });
+
+  it('does not take a test that was cut short for a low FTP', () => {
+    const rides = Array.from({ length: 6 }, (_, i) => seen(easy, 200, body, i + 1, { effort: 3 }));
+    const test = (ftp: number, sure: boolean): Seen => ({ id: 't', at: 8 * 86_400_000, ftp: 200, evidence: null, peaks: { 300: 130 }, test: { ftp, kind: 'ramp', sure } });
+    const before = learn(rider, rides, said).ftp;
+    expect(learn(rider, [...rides, test(110, false)], said).ftp).toBeCloseTo(before, 0);
+    expect(learn(rider, [...rides, test(110, true)], said).ftp).toBeLessThan(before - 20);
+    // More than expected can't be a mistake.
+    expect(learn(rider, [...rides, test(240, false)], said).ftp).toBeGreaterThan(before + 10);
   });
 
   it('ignores a sensor that makes no sense', () => {
@@ -217,7 +230,35 @@ describe('A new ride', () => {
     expect(better.value).toBeGreaterThan(212);
   });
 
-  it('replaces a guess at once when it is sure enough', async () => {
+  it('replaces a number at once that the rider calls a guess, and goes on in small steps', async () => {
+    await state.saveProfile({ ftp: 180 }, { guess: true });
+    await put('a', 2, threshold, { effort: 4 });
+    const one = state.profile.value.ftp;
+    expect(one).toBeGreaterThan(190);
+    await put('b', 4, threshold, { effort: 5 });
+    expect(state.profile.value.ftp).toBeGreaterThanOrEqual(one);
+    expect(state.profile.value.ftp).toBeLessThanOrEqual(Math.round(one * 1.03));
+  });
+
+  it('judges a test by whether it was everything, and ignores marks for a few minutes of riding', async () => {
+    const ramp = (extra: object) => ({ test: 'ramp', summary: { seconds: 700, load: 10, peaks: { 60: 150 }, evidence: { heartAt: [], strain: 1, gaveWay: 0, top: 130 } }, ...extra }) as unknown as Partial<Ride>;
+    await put('a', 2, easy, { effort: 2 });
+    const before = fitness.value.ftp;
+    await put('t', 3, easy, ramp({}));
+    expect(fitness.value.tests).toBe(0);
+    expect(fitness.value.ftp).toBeCloseTo(before, 0);
+    await rateRide('t', 10);
+    expect(fitness.value.tests).toBe(1);
+    expect(fitness.value.ftp).toBeLessThan(before - 20);
+    await rateRide('t', 4);
+    await state.saveProfile({ ftp: 113 }, { by: 'test', ride: 't', from: 200 }); // “Use 113 W”
+    expect(fitness.value.tests).toBe(1);
+    const count = fitness.value.ratings;
+    await put('s', 5, '4m 60%', { effort: 9 });
+    expect(fitness.value.ratings).toBe(count);
+  });
+
+  it('replaces the number it started with at once when it is sure enough', async () => {
     await state.putProfile({ ...DEFAULT_PROFILE });
     const weak: Body = { ftp: 140, threshold: 172, idle: 80, drift: 0.05 };
     await put('a', 2, easy, { effort: 7 }, weak);
