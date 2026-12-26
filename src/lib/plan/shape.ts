@@ -3,7 +3,8 @@ import { tryParse } from '../workout/parse';
 import type { Segment } from '../workout/types';
 import type { Goal } from './goals';
 import { zoneFrom } from './land';
-import type { Session } from './types';
+import { isLegs } from './strength';
+import type { Muscles, Role, Session } from './types';
 
 /** Trainings and seasons in the shape the velodrome draws: blocks with a length, a height and a zone. */
 
@@ -17,7 +18,7 @@ const block = (list: Segment[], minutes: number, percent: number, line = 0): voi
   list.push({ index: list.length, start, end: start + duration, duration, load, line, step: { kind: 'step', duration, load } });
 };
 
-type Drawn = Pick<Session, 'sport' | 'name' | 'minutes' | 'easy' | 'effort' | 'zone' | 'text'>;
+export type Drawn = Pick<Session, 'sport' | 'name' | 'minutes' | 'easy' | 'effort' | 'zone' | 'text'> & { role?: Role; muscles?: Muscles };
 
 /**
  * Swims, runs and strength: easy at both ends, with as many blocks in between as the name says.
@@ -30,7 +31,9 @@ export function sessionShape(s: Drawn, goal?: Goal): Segment[] {
   const hard = s.minutes - s.easy;
   const easy = HEIGHT[Math.min(2, s.zone)]!;
   if (s.sport === 'strength') {
-    for (let i = 0; i < 5; i++) block(out, s.minutes / 5, i % 2 ? 40 : 62);
+    // Sets and breaks. As high as it is hard for the legs.
+    const high = isLegs(s) ? HEIGHT[Math.max(2, s.zone)]! : HEIGHT[1]!;
+    for (let i = 0; i < 9; i++) block(out, (s.minutes / 9) * (i % 2 ? 0.8 : 1.16), i % 2 ? 36 : high);
     return out;
   }
   if (hard < 3) {
@@ -84,7 +87,8 @@ export interface SeasonWeek {
 
 export function seasonWeeks(weeks: { start: string; rest: boolean }[], sessions: Omit<Session, 'id'>[]): SeasonWeek[] {
   return weeks.map(({ start, rest }) => {
-    const list = sessions.filter((s) => s.date >= start && s.date < addDays(start, 7) && s.sport !== 'race');
+    // Strength training comes on top of the hours.
+    const list = sessions.filter((s) => s.date >= start && s.date < addDays(start, 7) && s.sport !== 'race' && s.sport !== 'strength');
     const zones = [0, 0, 0, 0, 0, 0];
     for (const s of list) {
       zones[s.effort <= 2 ? 0 : 1]! += s.easy;

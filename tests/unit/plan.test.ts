@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { facts, judge, option, recommend, suggestDate, USUAL } from '../../src/lib/plan/advise';
+import { facts, isHard, judge, option, recommend, suggestDate, USUAL } from '../../src/lib/plan/advise';
 import { daysBetween, fill, firstDay, LEAST, nextRun, outline, weekday } from '../../src/lib/plan/build';
 import { GOALS, goalOf, isTriathlon, STYLES } from '../../src/lib/plan/goals';
-import type { PlanInput, Session, StyleId } from '../../src/lib/plan/types';
+import { isLegs, strengthOf } from '../../src/lib/plan/strength';
+import type { Muscles, PlanInput, Session, Strength, StyleId } from '../../src/lib/plan/types';
 import { addDays, weekStart } from '../../src/lib/metrics/form';
 import { expand, parseProgram } from '../../src/lib/workout/parse';
 
 type Draft = Omit<Session, 'id'>;
 
-const rider: PlanInput = { goal: 'ironman', date: '2027-07-04', days: [60, 90, 60, 90, 0, 300, 150], hours: 5, longRide: 90, longRun: 45, swim: 800, before: 'never', running: 'yes', strength: true, ftpKnown: true };
+const rider: PlanInput = { goal: 'ironman', date: '2027-07-04', days: [60, 90, 60, 90, 0, 300, 150], hours: 5, longRide: 90, longRun: 45, swim: 800, before: 'never', running: 'yes', strength: { legs: 1, other: 2, minutes: 60, sameDay: true }, ftpKnown: true };
 
 /* ---------- many different riders ---------- */
 
@@ -43,6 +44,14 @@ interface Case {
   today: string;
 }
 
+/** Every kind of strength training, and none for some. */
+function lifting(roll: () => number): Strength {
+  const one = <T,>(list: readonly T[]) => list[Math.floor(roll() * list.length)]!;
+  const s: Strength = { legs: one([0, 0, 1, 1, 2, 2, 3]), other: one([0, 0, 1, 2, 3]), minutes: one([30, 60, 75]), sameDay: roll() < 0.6 };
+  if (roll() < 0.2) s.fixed = Array.from({ length: 7 }, () => one<Muscles | null>([null, null, null, 'legs', 'other']));
+  return s;
+}
+
 function someone(roll: () => number): Case {
   const one = <T,>(list: readonly T[]) => list[Math.floor(roll() * list.length)]!;
   const today = addDays('2026-12-26', Math.floor(roll() * 400));
@@ -58,7 +67,7 @@ function someone(roll: () => number): Case {
     swim: one([0, 50, 200, 500, 1000, 2000, 4000]),
     before: one(['never', 'once', 'often']),
     running: one(['yes', 'yes', 'yes', 'easy', 'no']),
-    strength: roll() < 0.5,
+    strength: lifting(roll),
     ftpKnown: roll() < 0.5,
   };
   if (goal === 'longride') input.km = one([60, 100, 150, 200, 300]);
@@ -72,7 +81,13 @@ const cases = (n: number, seed = 7): Case[] => {
 };
 
 const weekOf = (list: Draft[], start: string) => list.filter((s) => s.date >= start && s.date < addDays(start, 7));
-const minutes = (list: Draft[]) => list.reduce((a, s) => a + s.minutes, 0);
+/** Strength training comes on top, so its minutes don't count. */
+const minutes = (list: Draft[]) => list.reduce((a, s) => a + (s.sport === 'strength' ? 0 : s.minutes), 0);
+/** Strength training that keeps whole days for itself leaves few trainings, and a week of three can't be as even as one of six. */
+const apart = (i: PlanInput) => {
+  const s = strengthOf(i);
+  return !s.sameDay && s.legs + s.other > 0;
+};
 const label = (c: Case) => `${c.input.goal} ${c.style} from ${c.today} to ${c.input.date}, ${JSON.stringify(c.input)}`;
 
 const COUNT = Number(process.env.PLANS ?? 700);
@@ -90,7 +105,7 @@ function wrongs() {
 }
 
 describe('Plans for many different riders', () => {
-  const all = cases(COUNT).map((c) => {
+  const all = cases(COUNT, Number(process.env.SEED ?? 7)).map((c) => {
     const o = outline(c.input, c.style, c.today);
     return { ...c, o, list: fill(c.input, c.style, o), goal: goalOf(c.input), name: label(c) };
   });
@@ -108,7 +123,8 @@ describe('Plans for many different riders', () => {
       for (const week of o.weeks) {
         const mine = weekOf(list, week.start);
         const used = new Set(mine.map((s) => s.date));
-        w.unless(used.size <= 6, () => `no day off in ${week.start}: ${name}`);
+        // Whoever fixes a leg day for almost every day gets what they asked for.
+        if (strengthOf(input).legs < 4) w.unless(new Set(mine.filter((s) => s.sport !== 'strength' || isLegs(s)).map((s) => s.date)).size <= 6, () => `no day off in ${week.start}: ${name}`);
         for (const d of used) {
           const today = mine.filter((s) => s.date === d);
           if (today.some((s) => s.sport === 'race')) w.unless(today.length === 1, () => `something else on the day: ${name}`);
@@ -127,7 +143,7 @@ describe('Plans for many different riders', () => {
     for (const { list, name } of all) {
       for (const s of list) {
         w.unless(!/\b1 x|undefined|NaN/.test(s.name), () => `${s.name}: ${name}`);
-        w.unless(s.load > 0 && s.easy >= 0 && s.easy <= s.minutes, () => `${s.name}, load ${s.load}, ${s.easy} of ${s.minutes} easy: ${name}`);
+        w.unless(s.load > 0 === !s.role.startsWith('upper') && s.easy >= 0 && s.easy <= s.minutes, () => `${s.name}, load ${s.load}, ${s.easy} of ${s.minutes} easy: ${name}`);
         if (s.sport !== 'bike') {
           w.unless(!!s.steps?.length && !/undefined|NaN|(^| )-\d/.test(s.steps.join(' ')), () => `${s.name}: ${s.steps?.join(' / ')}: ${name}`);
           continue;
@@ -148,9 +164,8 @@ describe('Plans for many different riders', () => {
       let before = Math.max(input.hours * 60, LEAST);
       for (const week of o.weeks) {
         if (week.start < o.start || week.kind !== 'load') continue;
-        // Strength is not counted here: it comes on top, half an hour at most.
-        const now = minutes(weekOf(list, week.start).filter((s) => s.role !== 'strength-1'));
-        w.unless(now <= Math.max(before * 1.17, before + 60), () => `week ${week.start}: ${before} to ${now} min: ${name}`);
+        const now = minutes(weekOf(list, week.start));
+        w.unless(now <= Math.max(before * 1.17, before + (apart(input) ? 75 : 60)), () => `week ${week.start}: ${before} to ${now} min: ${name}`);
         before = Math.max(before, now);
       }
     }
@@ -197,14 +212,14 @@ describe('Plans for many different riders', () => {
       const work = list.filter((s) => s.sport !== 'race' && s.sport !== 'strength');
       const easy = work.reduce((a, s) => a + s.easy, 0) / minutes(work);
       if (work.length >= 8) {
-        w.unless(easy >= (work.length / o.weeks.length < 3 ? 0.5 : 0.6), () => `only ${easy.toFixed(2)} easy: ${name}`);
+        w.unless(easy >= (work.length / o.weeks.length < 3 ? 0.5 : apart(input) ? 0.55 : 0.6), () => `only ${easy.toFixed(2)} easy: ${name}`);
         if (minutes(work) / o.weeks.length >= 270) shares[style].push(easy);
       }
       for (const week of o.weeks) {
         const hard = weekOf(list, week.start).filter((s) => s.role.includes('hard') && s.effort >= 6);
         w.unless(hard.length <= 3, () => `${hard.length} hard trainings in ${week.start}: ${name}`);
         // With enough days to choose from, two hard ones of the same sport don't follow each other.
-        if (style === 'compact' || input.days.filter((m) => m >= 45).length < 6) continue;
+        if (style === 'compact' || input.days.filter((m) => m >= 45).length < 6 || apart(input)) continue;
         for (const a of hard) for (const b of hard) w.unless(daysBetween(a.date, b.date) !== 1 || a.sport !== b.sport, () => `${a.date} ${a.name}, then ${b.name}: ${name}`);
       }
     }
@@ -219,7 +234,8 @@ describe('Plans for many different riders', () => {
     const w = wrongs();
     for (const { input, o, list, name } of all) {
       if (o.weeks.length < 8) continue;
-      let fitness = (Math.max(1.5, input.hours) * 48) / 7;
+      const gym = strengthOf(input);
+      let fitness = (Math.max(1.5, input.hours) * 48 + gym.legs * gym.minutes) / 7;
       const byDay = new Map<string, number>();
       for (const s of list) if (s.sport !== 'race') byDay.set(s.date, (byDay.get(s.date) ?? 0) + s.load);
       const line: number[] = [];
@@ -235,29 +251,71 @@ describe('Plans for many different riders', () => {
     w.none();
   });
 
-  it('find room for strength if it was asked for', () => {
-    let weeks = 0;
-    let found = 0;
-    for (const { input, o, list } of all) {
-      if (!input.strength || minutes(list.filter((s) => s.sport !== 'race')) / o.weeks.length < 330) continue;
+  it('keep hard sessions away from tired legs', () => {
+    const w = wrongs();
+    const close = { hard: 0, all: 0 };
+    for (const { input, o, list, goal, name } of all) {
+      const gym = strengthOf(input);
+      const on = (day: string) => list.filter((s) => s.date === day);
+      for (const s of list.filter((x) => x.sport === 'strength')) {
+        const same = on(s.date).filter((x) => x !== s);
+        w.unless(!same.some((x) => x.sport === 'strength'), () => `strength twice on ${s.date}: ${name}`);
+        w.unless(gym.sameDay || !same.length, () => `${s.date} should be for strength alone: ${name}`);
+        if (gym.fixed) w.unless(gym.fixed[weekday(s.date)] === (isLegs(s) ? 'legs' : 'other'), () => `${s.name} on the wrong day, ${s.date}: ${name}`);
+        if (goal.event) w.unless(daysBetween(s.date, input.date) > (isLegs(s) ? 10 : 6), () => `${s.name} ${daysBetween(s.date, input.date)} days before the event: ${name}`);
+        if (!isLegs(s)) continue;
+        const next = on(addDays(s.date, 1));
+        w.unless(!next.some((x) => x.sport === 'run' && isHard(x)), () => `a fast run after the leg day on ${s.date}: ${name}`);
+        w.unless(![...next, ...on(addDays(s.date, 2))].some((x) => x.test), () => `a test after the leg day on ${s.date}: ${name}`);
+        // What is hard comes first on a day, everything easy after the legs.
+        const hard = same.some((x) => x.role.includes('hard') || x.role.startsWith('long'));
+        w.unless(!same.length || on(s.date).indexOf(s) === (hard ? on(s.date).length - 1 : 0), () => `${on(s.date).map((x) => x.name).join(', ')}: ${name}`);
+        if (gym.fixed || gym.legs > 2) continue;
+        close.all++;
+        if (next.some((x) => x.sport === 'bike' && isHard(x))) close.hard++;
+      }
       for (const week of o.weeks) {
-        if (week.kind !== 'load' || week.phase === 'peak' || week.start < o.start) continue;
-        weeks++;
-        if (weekOf(list, week.start).some((s) => s.sport === 'strength')) found++;
+        const mine = weekOf(list, week.start);
+        const legs = mine.filter(isLegs).length;
+        w.unless(legs <= (week.kind === 'load' && !(goal.event && week.phase === 'peak') ? gym.legs : 1), () => `${legs} leg days in ${week.start}: ${name}`);
+        if (gym.legs < 4) w.unless(legs + mine.filter(isHard).length <= 4 || gym.legs > 3, () => `more than four hard sessions in ${week.start}: ${name}`);
       }
     }
-    expect(weeks).toBeGreaterThan(200);
-    expect(found / weeks).toBeGreaterThan(0.8);
+    w.none();
+    // Up to two leg days always find a better place than right before a hard ride.
+    expect(close.all).toBeGreaterThan(3000);
+    expect(close.hard / close.all).toBeLessThan(0.005);
+  });
+
+  it('keep all strength training that was asked for', () => {
+    const w = wrongs();
+    let weeks = 0;
+    for (const { input, o, list, goal, name } of all) {
+      const gym = strengthOf(input);
+      const tests = list.filter((s) => s.test).map((s) => s.date);
+      for (const week of o.weeks) {
+        if (week.kind !== 'load' || week.start < o.start || (goal.event && daysBetween(week.start, input.date) < 18)) continue;
+        const mine = weekOf(list, week.start).filter((s) => s.sport === 'strength');
+        weeks++;
+        w.unless(mine.filter((s) => !isLegs(s)).length === gym.other, () => `${week.start} has ${mine.map((s) => s.name).join(', ')}: ${name}`);
+        if ((goal.event && week.phase === 'peak') || tests.some((t) => t >= week.start && t <= addDays(week.start, 8))) continue;
+        w.unless(mine.filter(isLegs).length === gym.legs, () => `${week.start} has ${mine.map((s) => s.name).join(', ')}: ${name}`);
+      }
+    }
+    w.none();
+    expect(weeks).toBeGreaterThan(2000);
   });
 
   it('use the time they are given', () => {
     const w = wrongs();
-    for (const { o, list, name } of all) {
+    for (const { input, o, list, name } of all) {
       const loads = o.weeks.filter((x) => x.kind === 'load' && x.start >= o.start);
       if (loads.length < 6) continue;
       const week = loads.at(-1)!;
+      // Strength training may take every day there is.
+      if (!week.minutes) continue;
       const got = minutes(weekOf(list, week.start));
-      w.unless(got / week.minutes >= 0.75, () => `${week.start} has ${got} of ${week.minutes} min: ${name}`);
+      w.unless(got / week.minutes >= (apart(input) ? 0.65 : 0.75), () => `${week.start} has ${got} of ${week.minutes} min: ${name}`);
     }
     w.none();
   });

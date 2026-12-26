@@ -1,7 +1,7 @@
 import type { Goal } from './goals';
 import type { Phase, PlanInput, Session } from './types';
 
-/** Everything that doesn't happen on the trainer: swims, runs, strength and the day itself. */
+/** Everything that doesn't happen on the trainer: swims, runs and the day itself. The rider's strength training is in strength.ts. */
 
 export type Part = Pick<Session, 'name' | 'minutes' | 'load' | 'effort' | 'zone' | 'easy' | 'why' | 'steps'>;
 
@@ -140,17 +140,6 @@ export function swim(i: PlanInput, minutes: number, kind: 'technique' | 'interva
   const long = round(Math.min(race, total - 300, Math.max(i.swim, 200) * (1.1 + turn * 0.12)), 100);
   const left = Math.max(0, total - 300 - long);
   return part(`Endurance swim ${total}\u00a0m`, m, 5, 'Long and calm, to get used to the distance. In summer, do it in open water with others.', ['200 m easy', `${long} m without a break, calm and long strokes`, ...(left >= 200 ? [`${Math.round(left / 100)} x 100 m easy, 15 s rest`] : []), '100 m easy']);
-}
-
-/* ---------- strength ---------- */
-
-export function strength(minutes: number, phase: Phase, turn: number): Part {
-  // Nobody starts with heavy weights.
-  const heavy = turn >= 4 && (phase === 'build' || phase === 'peak');
-  const dose = heavy ? '3 x 5, heavy, 2 min rest' : '3 x 10, medium weight, 1 min rest';
-  const a = [`Squat or leg press: ${dose}`, `Romanian deadlift: ${dose}`, `Calf raises, one leg: 3 x 12`, 'Side plank: 3 x 40 s each side'];
-  const b = [`Split squat or step-up: ${dose}`, `Hip thrust or bridge: ${dose}`, `Calf raises, knees bent: 3 x 15`, 'Rowing or pull-down: 3 x 10', 'Plank: 3 x 45 s'];
-  return part('Strength', minutes, 5, 'Two short sessions a week make you more economical and more robust.', ['5 min warm-up', ...(turn % 2 ? b : a), 'Stop if a joint hurts'], 3);
 }
 
 /* ---------- the day ---------- */

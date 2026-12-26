@@ -59,21 +59,19 @@ export function History() {
       {STRAVA_CONNECTION && <FromStrava />}
       {(real.length > 0 || others.length > 0) && (
         <div class="charts">
-          <WeekChart weeks={weeks} note={others.length > 0 ? 'Swims, runs, strength and rides outside count in the zone of how hard they felt.' : undefined} />
+          <WeekChart weeks={weeks} note={note(others)} />
           {Object.keys(best).length > 1 && <PowerCurve recent={recent} best={best} weight={profile.value.weight} />}
         </div>
       )}
       {groups.map(([start, items]) => {
-        const counted = items.flatMap((x) => (x.activity ? [{ seconds: x.activity.minutes * 60, load: x.activity.load }] : x.ride.demo ? [] : [x.ride.summary]));
+        const counted = items.flatMap((x) => (x.activity ? [{ seconds: x.activity.sport === 'strength' ? 0 : x.activity.minutes * 60, load: x.activity.load }] : x.ride.demo ? [] : [x.ride.summary]));
+        const seconds = counted.reduce((a, r) => a + r.seconds, 0);
+        const load = counted.reduce((a, r) => a + r.load, 0);
         return (
           <section key={start}>
             <div class="week-head">
               <h2>{weekTitle(start)}</h2>
-              {counted.length > 0 && (
-                <p class="soft">
-                  {hours(counted.reduce((a, r) => a + r.seconds, 0))}, load {counted.reduce((a, r) => a + r.load, 0)}
-                </p>
-              )}
+              <p class="soft">{[seconds > 0 && hours(seconds), load > 0 && `load ${load}`].filter(Boolean).join(', ')}</p>
             </div>
             <ul class="rows">
               {items.map((x) => (
@@ -89,7 +87,7 @@ export function History() {
 }
 
 function ActivityRow({ a, onEdit }: { a: Activity; onEdit(): void }) {
-  const shape = useMemo(() => ({ sport: a.sport, name: a.name, minutes: a.minutes, effort: a.effort, zone: zoneFrom(a.effort), easy: a.effort >= 7 ? a.minutes / 2 : a.minutes }), [a]);
+  const shape = useMemo(() => ({ ...(a.muscles ? { muscles: a.muscles } : {}), sport: a.sport, name: a.name, minutes: a.minutes, effort: a.effort, zone: zoneFrom(a.effort), easy: a.effort >= 7 ? a.minutes / 2 : a.minutes }), [a]);
   return (
     <button class="row" onClick={onEdit}>
       <MiniSession s={shape} width={104} height={60} />
@@ -99,11 +97,18 @@ function ActivityRow({ a, onEdit }: { a: Activity; onEdit(): void }) {
           {day(a.date)}, {a.minutes} min
         </span>
         <span class="soft">
-          Effort {a.effort}, load {a.load}
+          Effort {a.effort}
+          {a.load > 0 && `, load ${a.load}`}
         </span>
       </span>
     </button>
   );
+}
+
+/** What the hours leave out or can only guess. */
+function note(others: Activity[]): string | undefined {
+  const text = [others.some((a) => a.sport !== 'strength') && 'Swims, runs and rides outside count in the zone of how hard they felt.', others.some((a) => a.sport === 'strength') && 'Strength training is not part of the hours, but leg days are part of the load.'];
+  return text.filter(Boolean).join(' ') || undefined;
 }
 
 function summarizeAll(list: Ride[], others: Activity[]) {
@@ -128,6 +133,10 @@ function summarizeAll(list: Ride[], others: Activity[]) {
   for (const a of others) {
     const w = index.get(weekStart(a.date));
     if (!w) continue;
+    if (a.sport === 'strength') {
+      w.load += a.load;
+      continue;
+    }
     // Nobody goes all out from start to finish: half of a hard session is warming up, resting and cooling down.
     const hard = a.effort >= 7 ? 0.5 : 1;
     w.zones[zoneFrom(a.effort) - 1]! += a.minutes * 60 * hard;

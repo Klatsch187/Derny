@@ -1,13 +1,14 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { judge, option } from '../../src/lib/plan/advise';
-import { adjustPlan, behind, currentInput, easeSession, easier, endPlan, findSession, linkRide, logActivity, looseRides, moveSession, quiet, recentTraining, restoreSession, resultOf, sessionsOn, skipSession, startPlan, statusOf, undoResult } from '../../src/lib/plan/live';
+import { adjustPlan, behind, currentInput, didIt, easeSession, easier, endPlan, extraLegs, findSession, legsNote, linkRide, logActivity, looseRides, moveSession, quiet, recentTraining, restoreSession, resultOf, sessionsOn, skipSession, startPlan, statusOf, undoResult } from '../../src/lib/plan/live';
+import { isLegs } from '../../src/lib/plan/strength';
 import type { PlanInput, Session } from '../../src/lib/plan/types';
 import { addDays, weekStart } from '../../src/lib/metrics/form';
 import type { Ride } from '../../src/lib/ride/types';
 import * as state from '../../src/lib/store/state';
 
-const rider: PlanInput = { goal: 'ironman', date: '2027-07-04', days: [60, 90, 60, 90, 0, 300, 150], hours: 5, longRide: 90, longRun: 45, swim: 800, before: 'never', running: 'yes', strength: true, ftpKnown: true };
+const rider: PlanInput = { goal: 'ironman', date: '2027-07-04', days: [60, 90, 60, 90, 0, 300, 150], hours: 5, longRide: 90, longRun: 45, swim: 800, before: 'never', running: 'yes', strength: { legs: 2, other: 1, minutes: 60, sameDay: true }, ftpKnown: true };
 
 const at = (day: string) => vi.setSystemTime(new Date(`${day}T18:00:00`));
 const ride = (id: string, day: string, minutes: number, extra: Partial<Ride> = {}): Ride =>
@@ -95,7 +96,8 @@ describe('A plan in use', () => {
     const p = state.plan.value!;
     for (const s of p.sessions) {
       const e = easier(s);
-      if (s.sport === 'race') expect(e).toBeNull();
+      // Sessions for arms and back don't get in the way of anything, so there is nothing to ease.
+      if (s.sport === 'race' || s.role.startsWith('upper')) expect(e).toBeNull();
       else if (s.effort >= 6 || s.role.startsWith('long')) expect(e, s.name).not.toBeNull();
       if (e) expect(e.load, `${s.name} ${s.minutes} → ${e.name} ${e.minutes}`).toBeLessThan(s.load);
     }
@@ -112,7 +114,8 @@ describe('A plan in use', () => {
 
   it('notices when much was missed, but not on the first bad day', async () => {
     expect(behind(state.plan.value!, '2027-01-03')).toBeNull();
-    const due = state.plan.value!.sessions.filter((s) => s.date < '2027-01-06');
+    // Strength training is the rider's own. Missing it doesn't hold the plan back.
+    const due = state.plan.value!.sessions.filter((s) => s.date < '2027-01-06' && s.sport !== 'strength');
     expect(behind(state.plan.value!, '2027-01-06')).toEqual({ missed: due.length, of: due.length });
     for (const s of due.slice(0, -1)) await logActivity({ date: s.date, sport: s.sport, name: s.name, minutes: s.minutes, effort: s.effort, sessionId: s.id });
     expect(behind(state.plan.value!, '2027-01-06')).toBeNull();
@@ -178,6 +181,84 @@ describe('A plan in use', () => {
     expect(next.longRun).toBe(0);
     const runs = option(next, 'steady', '2027-01-12').sessions.filter((s) => s.sport === 'run');
     expect(runs[0]!.steps![1]).toMatch(/^7 times 1 min easy run/);
+  });
+
+  it('counts strength training as done with one tap, legs with a load and arms without', async () => {
+    const legs = find((s) => s.role === 'legs-1');
+    const arms = find((s) => s.role === 'upper-1');
+    expect(legs.load).toBeGreaterThan(30);
+    expect(arms.load).toBe(0);
+    const today = arms.date > legs.date ? arms.date : legs.date;
+    at(today);
+    await didIt(legs);
+    await didIt(arms);
+    expect(resultOf(legs)).toMatchObject({ minutes: 60, load: legs.load });
+    expect(resultOf(arms)).toMatchObject({ minutes: 60, load: 0 });
+    expect(state.activities.value.map((a) => a.muscles).sort()).toEqual(['legs', 'other']);
+    // It was no riding, so it doesn't count as such.
+    expect(recentTraining()).toBeNull();
+    await undoResult(legs);
+    expect(resultOf(legs)).toBeNull();
+    // Ahead of time it counts for today, not for the day it was planned.
+    const later = find((s) => isLegs(s) && s.date > today);
+    await didIt(later);
+    expect(resultOf(later)!.activity!.date).toBe(today);
+  });
+
+  it('says what a leg day means for the ride next to it', async () => {
+    const p = () => state.plan.value!;
+    const ride = find((s) => s.role === 'bike-hard');
+    const legs = find((s) => isLegs(s) && s.date > ride.date);
+    // Away from everything else first.
+    const alone = Array.from({ length: 6 }, (_, i) => addDays('2027-08-01', i));
+    await moveSession(ride.id, alone[2]!);
+    await moveSession(legs.id, alone[5]!);
+    expect(legsNote(p(), findSession(ride.id)!)).toBeNull();
+    expect(legsNote(p(), findSession(legs.id)!)).toBeNull();
+    await moveSession(legs.id, alone[1]!);
+    expect(legsNote(p(), findSession(ride.id)!)).toMatch(/right after a leg day/);
+    await moveSession(legs.id, alone[2]!);
+    expect(legsNote(p(), findSession(ride.id)!)).toMatch(/Do this first/);
+    expect(legsNote(p(), findSession(legs.id)!)).toMatch(/Do that first/);
+    await skipSession(legs.id, true);
+    expect(legsNote(p(), findSession(ride.id)!)).toBeNull();
+    // Arms and back are no reason to change anything.
+    const arms = find((s) => s.role === 'upper-1');
+    await moveSession(arms.id, alone[2]!);
+    expect(legsNote(p(), findSession(ride.id)!)).toBeNull();
+    expect(legsNote(p(), findSession(arms.id)!)).toBeNull();
+  });
+
+  it('asks about tired legs after a leg day that wasn’t planned', async () => {
+    const day = state.plan.value!.sessions.find((s, _, all) => s.sport !== 'strength' && !all.some((x) => isLegs(x) && x.date === s.date))!.date;
+    const next = addDays(day, 1);
+    expect(extraLegs(state.plan.value!, next)).toBeNull();
+    await logActivity({ date: day, sport: 'strength', name: 'Upper body', minutes: 45, effort: 6, muscles: 'other' });
+    expect(extraLegs(state.plan.value!, next)).toBeNull();
+    await logActivity({ date: day, sport: 'strength', name: 'Leg day', minutes: 45, effort: 7, muscles: 'legs' });
+    expect(extraLegs(state.plan.value!, next)).toMatchObject({ name: 'Leg day' });
+    expect(extraLegs(state.plan.value!, addDays(next, 1))).toBeNull();
+    // A leg day of the plan was thought of already.
+    const planned = find((s) => isLegs(s));
+    await didIt(planned);
+    expect(extraLegs(state.plan.value!, addDays(planned.date, 1))).toBeNull();
+  });
+
+  it('doesn’t ask again for strength training that was done ahead of time', async () => {
+    const before = state.plan.value!;
+    const today = '2027-01-12'; // a Tuesday
+    at(today);
+    const week = (list: Pick<Session, 'date' | 'role' | 'sport'>[]) => list.filter((s) => weekStart(s.date) === weekStart(today) && s.sport === 'strength');
+    const planned = before.sessions.filter((s) => week([s]).length && s.date > today);
+    expect(planned.length).toBeGreaterThan(0);
+    for (const s of planned) await didIt(s);
+    const input = currentInput(before, today);
+    const o = option(input, before.style, today);
+    await adjustPlan(input, o);
+    const ids = week(state.plan.value!.sessions).map((s) => (s as Session).id);
+    expect(ids).toEqual(expect.arrayContaining(planned.map((s) => s.id)));
+    const count = (list: Pick<Session, 'date' | 'role' | 'sport'>[], legs: boolean) => week(list).filter((s) => isLegs(s) === legs).length;
+    for (const legs of [true, false]) expect(count(state.plan.value!.sessions, legs)).toBeLessThanOrEqual(Math.max(count(before.sessions, legs), count(o.sessions, legs)));
   });
 
   it('is part of the backup and ends on request', async () => {

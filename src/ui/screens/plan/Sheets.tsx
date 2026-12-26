@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks';
 import { addDays, weekStart } from '../../../lib/metrics/form';
 import { findSession, logActivity, moveSession, sessionsOn } from '../../../lib/plan/live';
 import { todayKey } from '../../../lib/today';
-import type { Activity, Session, Sport } from '../../../lib/plan/types';
+import { musclesOf, STRENGTH_NAME } from '../../../lib/plan/strength';
+import type { Activity, Muscles, Session, Sport } from '../../../lib/plan/types';
 import { plan } from '../../../lib/store/state';
 import { EffortPicker } from '../../components/Effort';
 import { NumberField } from '../../components/NumbersSheet';
@@ -38,12 +39,14 @@ export function LogSheet({
   const [name, setName] = useState(a?.name ?? '');
   const [minutes, setMinutes] = useState<number | undefined>(a?.minutes ?? from?.minutes ?? s?.minutes);
   const [effort, setEffort] = useState(a?.effort ?? s?.effort ?? 0);
+  const [muscles, setMuscles] = useState<Muscles>((a && musclesOf(a)) ?? 'legs');
+  const usual = sport === 'bike' ? 'Ride outside' : sport === 'strength' ? STRENGTH_NAME[muscles] : SPORT_NAME[sport];
   const title = a ? a.name : s ? s.name : 'Log a session';
   const save = () => {
     if (!minutes || !effort) return;
-    const label = s ? s.name : name.trim() || (sport === 'bike' ? 'Ride outside' : SPORT_NAME[sport]);
+    const label = s ? s.name : name.trim() || usual;
     onSaved?.();
-    void logActivity({ ...(a ? { id: a.id } : {}), date: when, sport, name: label, minutes, effort, ...((s ?? a?.sessionId) ? { sessionId: s?.id ?? a!.sessionId! } : {}) }).then(() => toast(s ? `${label} is done` : `Logged for ${day(when)}`));
+    void logActivity({ ...(a ? { id: a.id } : {}), date: when, sport, name: label, minutes, effort, ...(sport === 'strength' ? { muscles: (s && musclesOf(s)) ?? muscles } : {}), ...((s ?? a?.sessionId) ? { sessionId: s?.id ?? a!.sessionId! } : {}) }).then(() => toast(s ? `${label} is done` : `Logged for ${day(when)}`));
     onClose();
   };
   return (
@@ -57,9 +60,21 @@ export function LogSheet({
               </button>
             ))}
           </div>
+          {sport === 'strength' && (
+            <div class="field">
+              <div class="choice choice-wide" role="group" aria-label="Muscles">
+                {(['legs', 'other'] as const).map((m) => (
+                  <button key={m} aria-pressed={muscles === m} onClick={() => setMuscles(m)}>
+                    {m === 'legs' ? 'Legs' : 'Upper body'}
+                  </button>
+                ))}
+              </div>
+              <small class="small soft">{muscles === 'legs' ? 'Also if only part of it was for the legs. It adds to your load.' : 'It hardly tires the legs, so it has no load.'}</small>
+            </div>
+          )}
           <label class="field">
             <span>Name, if you like</span>
-            <input class="input" value={name} maxLength={60} placeholder={sport === 'bike' ? 'Ride outside' : SPORT_NAME[sport]} onInput={(e) => setName(e.currentTarget.value)} />
+            <input class="input" value={name} maxLength={60} placeholder={usual} onInput={(e) => setName(e.currentTarget.value)} />
           </label>
         </>
       )}

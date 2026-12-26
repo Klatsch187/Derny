@@ -4,7 +4,7 @@ import { dayKey } from '../../../lib/metrics/form';
 import { powerZoneRange, POWER_ZONES } from '../../../lib/metrics/zones';
 import { spell } from '../../../lib/plan/advise';
 import { goalOf } from '../../../lib/plan/goals';
-import { easeSession, easier, findSession, linkRide, looseRides, moveSession, restoreSession, resultOf, skipSession, statusOf, undoResult } from '../../../lib/plan/live';
+import { easeSession, easier, findSession, legsNote, linkRide, looseRides, moveSession, restoreSession, resultOf, skipSession, statusOf, undoResult } from '../../../lib/plan/live';
 import { todayKey } from '../../../lib/today';
 import { sessionShape } from '../../../lib/plan/shape';
 import type { Session } from '../../../lib/plan/types';
@@ -54,6 +54,7 @@ function Page({ s }: { s: Session }) {
   const loose = ride && !result ? looseRides(plan.value!, s)[0] : undefined;
   const gentle = status === 'open' && !race ? easier(s) : null;
   const zone = s.sport === 'strength' ? null : s.zone;
+  const legs = legsNote(plan.value!, s);
 
   return (
     <div class="detail">
@@ -73,7 +74,7 @@ function Page({ s }: { s: Session }) {
                 <p class="next-meta">
                   <span>{s.date === today ? 'Today' : day(s.date)}</span>
                   {!race && <span>{spell(s.minutes)}</span>}
-                  {!race && <span>load {s.load}</span>}
+                  {!race && s.load > 0 && <span>load {s.load}</span>}
                 </p>
                 {result ? (
                   <p class="session-done">
@@ -115,8 +116,9 @@ function Page({ s }: { s: Session }) {
           </Note>
         )}
         <p>
-          {s.why} {!race && s.effort > 0 && <span class="soft">It should feel {EFFORT[s.effort]}.</span>}
+          {s.why} {!race && s.effort > 0 && s.load > 0 && <span class="soft">It should feel {EFFORT[s.effort]}.</span>}
         </p>
+        {legs && <p>{legs}</p>}
         {status !== 'done' && status !== 'skipped' && !race && (
           <div class="actions">
             <button class="btn" onClick={() => setSheet('move')}>
@@ -170,7 +172,8 @@ function Done({ s, result, onChange }: { s: Session; result: NonNullable<ReturnT
     <div class="notice">
       <p>
         <b>{spell(result.minutes)}</b>
-        {s.sport !== 'race' && ` of ${spell(s.minutes)}`}, load {result.load}, on {longDay(when)}.
+        {s.sport !== 'race' && ` of ${spell(s.minutes)}`}
+        {result.load > 0 && `, load ${result.load}`}, on {longDay(when)}.
       </p>
       <div class="actions">
         {ride ? (

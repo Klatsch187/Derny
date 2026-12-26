@@ -1,6 +1,7 @@
 import { addDays, weekStart } from '../metrics/form';
 import { fill, firstDay, outline, type Outline } from './build';
 import { goalOf, isTriathlon, type Goal } from './goals';
+import { anyStrength, openDays, strengthOf } from './strength';
 import type { GoalId, PlanInput, Session, StyleId } from './types';
 
 /** Which plan suits the rider, whether the goal fits their time, and what would help if it doesn't. */
@@ -40,6 +41,41 @@ const about = (m: number) => spell(Math.round(m / 15) * 15);
 const A: Record<GoalId, string> = { sprint: 'A sprint triathlon', olympic: 'An Olympic triathlon', half: 'A half Ironman', ironman: 'An Ironman', longride: 'This ride', ftp: 'A higher FTP', fitness: 'Getting fit' };
 export const withArticle = (g: GoalId) => A[g];
 
+/** Strength training keeps some days for itself, on which there would be time for riding. */
+const ownDays = (i: PlanInput) => {
+  const s = strengthOf(i);
+  return anyStrength(s) && !s.sameDay;
+};
+
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const inWords = (words: string[]) => (words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+
+/** What comes right after a leg day although it shouldn't: something hard, or a long session. */
+function clash(o: Outline): 'hard' | 'ride' | 'run' | null {
+  const after = o.slots.filter((s) => s.sport !== 'swim' && o.slots.some((l) => l.kind === 'legs' && (l.day + 1) % 7 === s.day));
+  return after.some((s) => s.kind === 'hard') ? 'hard' : after.some((s) => s.role === 'long-ride') ? 'ride' : after.some((s) => s.role === 'long-run') ? 'run' : null;
+}
+
+/** How the leg days fit into the week, and what would help if they don't. */
+function strengthReason(input: PlanInput, style: StyleId, today: string, o: Outline): string | null {
+  const gym = strengthOf(input);
+  if (!gym.legs) return null;
+  const what = clash(o);
+  const many = gym.legs > 1;
+  if (!what) return many ? 'After each leg day there is an easy day, a swim or a day off.' : 'After your leg day there is an easy day, a swim or a day off.';
+  const problem = `${what === 'hard' ? 'Something hard' : what === 'ride' ? 'The long ride' : 'The long run'} comes right after a leg day, because your week leaves no better place.`;
+  const better = (patch: Partial<typeof gym>) => outline({ ...input, strength: { ...gym, ...patch } }, style, today);
+  if (gym.fixed) {
+    const { fixed: _, ...loose } = gym;
+    const free = outline({ ...input, strength: loose }, style, today);
+    const days = free.slots.filter((s) => s.kind === 'legs').map((s) => s.day);
+    if (!clash(free) && days.length) return `${problem} ${inWords(days.sort((a, b) => a - b).map((d) => DAYS[d]!))} would suit your legs better.`;
+  }
+  if (!gym.sameDay && !clash(better({ sameDay: true }))) return `${problem} That would go away if a ride on the same day were fine.`;
+  if (gym.legs > 2 && !gym.fixed && !clash(better({ legs: 2 }))) return `${problem} With two leg days a week it would work out.`;
+  return problem;
+}
+
 export interface Verdict {
   fit: Fit;
   headline: string;
@@ -63,7 +99,7 @@ export function judge(input: PlanInput, style: StyleId, today: string, o = outli
     if (l.what === 'hours') {
       reasons.push(
         l.week
-          ? `${A[goal.id]} usually takes ${goal.hours.good} hours or more ${goal.event ? 'in the big weeks' : 'a week'}. Your week has room for ${about(o.most)}.`
+          ? `${A[goal.id]} usually takes ${goal.hours.good} hours or more ${goal.event ? 'in the big weeks' : 'a week'}. Your week has room for ${about(o.most)}${ownDays(input) ? ', because strength training has days of its own' : ''}.`
           : `From ${input.hours ? `${input.hours} hours a week` : 'where you are'} now, the plan can safely get to ${about(o.most)} by then. ${goal.hours.good} hours or more would be better.`,
       );
     } else if (l.what === 'ride') {
@@ -77,6 +113,9 @@ export function judge(input: PlanInput, style: StyleId, today: string, o = outli
   if (!reasons.length) {
     reasons.push(goal.event ? `${weeks} ${weeks === 1 ? 'week is' : 'weeks are'} enough to build up from where you are, and your week has room for the long sessions.` : `Your week has room for it, and ${weeks} weeks are enough to see a difference.`);
   }
+
+  const strong = strengthReason(input, style, today, o);
+  if (strong) reasons.push(strong);
 
   const v: Verdict = {
     fit,
@@ -106,7 +145,7 @@ export function judge(input: PlanInput, style: StyleId, today: string, o = outli
 /** The style that suits the rider best, and why. */
 export function recommend(input: PlanInput): { style: StyleId; because: string } {
   const goal = goalOf(input);
-  const hours = Math.min(goal.hours.most, input.days.reduce((a, b) => a + b, 0) / 60);
+  const hours = Math.min(goal.hours.most, openDays(input).reduce((a, b) => a + b, 0) / 60);
   const little = goal.id === 'fitness' ? 0 : isTriathlon(goal) ? goal.hours.good * 0.8 : 5;
   if (hours < little) return { style: 'compact', because: `You have ${about(hours * 60)} a week. With so little time, intervals bring more than easy hours.` };
   if (input.before === 'often' && input.hours >= Math.max(6, goal.hours.good * 0.6) && goal.id !== 'fitness') return { style: 'polarized', because: 'You already train a lot. In studies, trained athletes gained a little more by keeping easy days easy and hard days hard.' };
@@ -130,12 +169,14 @@ export interface Facts {
 
 export const isHard = (s: Pick<Session, 'role' | 'effort'>) => s.role.includes('hard') && s.effort >= 6;
 
-export function facts(o: Outline, sessions: Omit<Session, 'id'>[]): Facts {
+export function facts(o: Outline, everything: Omit<Session, 'id'>[]): Facts {
+  // Strength training is the same in every plan, and comes on top.
+  const sessions = everything.filter((s) => s.sport !== 'strength');
   const weeks = o.weeks.filter((w) => w.kind === 'load').map((w) => sessions.filter((s) => s.date >= w.start && s.date < addDays(w.start, 7)));
   const full = o.start === o.weeks[0]!.start ? weeks : weeks.slice(1);
   const list = full.length ? full : weeks;
   const sum = (w: Omit<Session, 'id'>[], f: (s: Omit<Session, 'id'>) => number) => w.reduce((a, s) => a + f(s), 0);
-  const all = sessions.filter((s) => s.sport !== 'race' && s.sport !== 'strength');
+  const all = sessions.filter((s) => s.sport !== 'race');
   const mid = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]! : 0);
   return {
     from: list.length ? sum(list[0]!, (s) => s.minutes) : 0,

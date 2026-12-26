@@ -15,6 +15,7 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 ## What it does
 
 - Plans your weeks for a goal: a triathlon from sprint to Ironman, a long ride, a higher FTP or getting fit ([more](#training-plans))
+- Plans around your strength training, so that hard rides stay away from tired legs
 - Controls the trainer's resistance (ERG mode) from workouts you write in a few lines of text
 - Imports `.zwo`, `.erg` and `.mrc` files, exports `.zwo`
 - Shows time, power, target, cadence and heart rate large enough to read from the saddle
@@ -81,15 +82,22 @@ There is a demo trainer on the start screen if you want to look around without a
 
 ![Week 12 of an Ironman plan on a laptop, with sample data](docs/plan.png)
 
-Open "Plan" and pick a goal. Derny asks for the date, the time you have on each day of the week and what you trained lately. Then it
+Open "Plan" and pick a goal. Derny asks for the date, the time you have on each day of the week, your strength training and what you trained lately. Then it
 
 - says honestly whether that fits, and what would help if it doesn't: more time, a later date or a smaller goal,
 - recommends one of three plans (steady, easy or hard, short and sharp) and shows the season, the first week and the biggest one before you decide,
-- puts every ride, run, swim and strength session on a day, with the reason for it.
+- puts every ride, run and swim on a day, with the reason for it, and your strength training next to them.
 
-Today's ride waits on the start screen and is ticked off when you have ridden it. Swims, runs, strength and rides outside you tick off yourself; they count towards your fitness as well. You can move a session, make it easier or leave it out. If you miss a lot, Derny offers to plan the rest again from where you are. When your morning check says you are tired, it offers an easy day instead of a hard one. A calendar file puts the plan into any calendar app.
+Today's ride waits on the start screen and is ticked off when you have ridden it. Swims, runs, strength and rides outside you tick off yourself; all but the upper body count towards your fitness as well. You can move a session, make it easier or leave it out. If you miss a lot, Derny offers to plan the rest again from where you are. When your morning check says you are tired, or you trained your legs the day before without the plan knowing, it offers an easy day instead of a hard one. A calendar file puts the plan into any calendar app.
 
-The rules, in short: hours grow by about a tenth a week, every fourth week is lighter, 80 to 90 percent of the time is easy in most plans, the long run never grows by more than a tenth, and the hours come down by about half before the event. "How Derny plans" in the app explains them and links the studies behind them. [`tests/unit/plan.test.ts`](tests/unit/plan.test.ts) checks them for hundreds of made-up riders.
+**Strength training** comes on top of your hours. Tell Derny how many leg days and upper-body sessions you do in a week, how long they are, and which days if those are always the same. What you do there is up to you; Derny only plans when:
+
+- A leg day counts as a hard day. Nothing hard comes the day after if your week allows that, and if it doesn't, Derny says so and names better days.
+- Training for other muscles hardly matters for riding, so it goes wherever there is room.
+- Both can share a day with a ride, or get days of their own if you prefer. Intervals then come before the legs; otherwise the order makes no difference.
+- Light weeks and the last weeks before an event have one leg day, the last ten days none.
+
+The rules for the rest, in short: hours grow by about a tenth a week, every fourth week is lighter, 80 to 90 percent of the time is easy in most plans, the long run never grows by more than a tenth, and the hours come down by about half before the event. "How Derny plans" in the app explains them and links the studies behind them. [`tests/unit/plan.test.ts`](tests/unit/plan.test.ts) checks them for hundreds of made-up riders.
 
 A plan is no substitute for a doctor. See one first if you have a heart, kidney or metabolic condition, or get chest pain, dizziness or unusual shortness of breath when you train.
 
@@ -124,7 +132,7 @@ The Android app leaves its data out of Google's cloud backup. Once a day it asks
 
 | Number | How |
 | --- | --- |
-| Load | 100 is one hour at FTP, from normalized power. For everything off the trainer an estimate from time and effort |
+| Load | 100 is one hour at FTP, from normalized power. For everything off the trainer an estimate from time and effort. Leg days count three quarters of that, other strength training nothing |
 | Fitness, fatigue, form | average daily load over 42 and 7 days, and the difference |
 | HRV | RMSSD of the beat-to-beat intervals, after removing missed and extra beats |
 | Drift | change of power per heartbeat from the first to the second half |
@@ -156,7 +164,7 @@ npm run build      # into dist/
 | `src/lib/ride` | the ride engine, the session around it, summaries |
 | `src/lib/workout` | workout language, editing, import and export |
 | `src/lib/metrics` | power, heart rate, zones, form |
-| `src/lib/plan` | training plans: goals, how the weeks grow, sessions, advice, changes on the way |
+| `src/lib/plan` | training plans: goals, how the weeks grow, sessions, strength training, advice, changes on the way |
 | `src/lib/store`, `src/lib/sync` | local database, GitHub training log |
 | `src/lib/strava` | the connection to Strava, switched off for now ([backlog](BACKLOG.md)) |
 | `src/ui` | screens, charts, the velodrome |

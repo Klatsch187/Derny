@@ -168,7 +168,7 @@ export const recoveryRide = (minutes: number): Ride =>
 
 /** The long ride of the week. Closer to the event, blocks at race effort move in. */
 export function longRide(minutes: number, phase: Phase, goal: Goal, style: StyleId): Ride {
-  const m = Math.max(40, Math.floor(minutes / 5) * 5);
+  const m = Math.max(25, Math.floor(minutes / 5) * 5);
   const warm = m >= 90 ? 15 : 10;
   const cool = m >= 90 ? 10 : 5;
   let body = m - warm - cool;

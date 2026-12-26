@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import { suggestDate } from '../../../lib/plan/advise';
 import { GOALS } from '../../../lib/plan/goals';
 import { currentInput, recentTraining } from '../../../lib/plan/live';
+import { strengthOf } from '../../../lib/plan/strength';
 import { todayKey } from '../../../lib/today';
 import type { GoalId, PlanInput, StyleId } from '../../../lib/plan/types';
 import { kvDelete, kvGet, kvSet } from '../../../lib/store/db';
@@ -57,7 +58,7 @@ export function beginPlan(id: GoalId) {
       swim: old?.swim ?? 200,
       before: old?.before ?? 'never',
       running: old?.running ?? 'yes',
-      strength: old?.strength ?? false,
+      strength: strengthOf(old ?? plan.value?.input ?? { strength: false }),
       ...(old?.run10k ? { run10k: old.run10k } : {}),
       ...(old?.swim400 ? { swim400: old.swim400 } : {}),
       ftpKnown: old?.ftpKnown ?? tested,
@@ -68,7 +69,7 @@ export function beginPlan(id: GoalId) {
 /** Starts from the running plan, with the rider's training of the last weeks filled in. */
 export function beginAdjust() {
   const p = plan.value;
-  if (p) put({ adjust: true, style: p.style, input: currentInput(p) });
+  if (p) put({ adjust: true, style: p.style, input: { ...currentInput(p), strength: strengthOf(p.input) } });
 }
 
 export function edit(patch: Partial<PlanInput>) {

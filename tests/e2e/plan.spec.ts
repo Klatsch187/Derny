@@ -8,6 +8,13 @@ const open = async (page: Page, name: string) => {
   await page.getByRole('button', { name, exact: true }).click();
   await seconds(page, 0.1);
 };
+/** Waits for a message and until it is gone. It comes a moment after the change it is about, and only leaves when the clock goes on. */
+const message = async (page: Page, text: string) => {
+  await expect(page.locator('.toast')).toContainText(text);
+  await seconds(page, 8);
+  await expect(page.locator('.toast')).toHaveCount(0);
+};
+const more = (page: Page, what: string) => page.getByRole('button', { name: `More: ${what}`, exact: true }).click();
 const row = (page: Page, name: string | RegExp) => page.locator('.plan-row').filter({ hasText: name });
 
 /** The quick way to a plan: a goal, and Next until it can start. */
@@ -43,17 +50,18 @@ test('recommends a plan for an Ironman and puts it on the calendar', async ({ ap
   await saturday.press('End');
   await saturday.press('PageDown');
   await expect(page.getByText('Enough for an Ironman.')).toBeVisible();
+  for (let i = 0; i < 2; i++) await more(page, 'upper body');
+  await more(page, 'leg days');
   await next(page);
 
-  await page.getByRole('button', { name: 'More: training per week' }).click();
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'More: training per week' }).click();
+  for (let i = 0; i < 4; i++) await more(page, 'training per week');
   await expect(page.locator('.tune', { hasText: 'Training per week' })).toContainText('5 h');
-  for (let i = 0; i < 9; i++) await page.getByRole('button', { name: 'More: longest run' }).click();
-  await page.getByRole('switch', { name: /Strength training/ }).click();
+  for (let i = 0; i < 9; i++) await more(page, 'longest run');
   await next(page);
   await seconds(page, 0.5);
 
   await expect(page.getByRole('heading', { name: 'This fits.' })).toBeVisible();
+  await expect(page.getByText('After your leg day there is an easy day, a swim or a day off.')).toBeVisible();
   const plans = page.getByRole('radio');
   await expect(plans).toHaveCount(3);
   await expect(plans.first()).toContainText('Recommended for you');
@@ -86,6 +94,63 @@ test('recommends a plan for an Ironman and puts it on the calendar', async ({ ap
   expect(ics).toContain('SUMMARY:Ironman Zürich\r\n');
   expect(ics).toContain('DTSTART;VALUE=DATE:20270704\r\n');
   for (const line of ics.split('\r\n')) expect(Buffer.byteLength(line)).toBeLessThanOrEqual(75);
+});
+
+test('plans around strength training, and ticks it off with one tap', async ({ app: page }) => {
+  await page.goto('/#/plan');
+  await page.getByRole('button', { name: 'Raise my FTP' }).click();
+  await next(page);
+  await expect(page.getByText('On which days?')).toHaveCount(0);
+  for (let i = 0; i < 2; i++) await more(page, 'leg days');
+  for (let i = 0; i < 2; i++) await more(page, 'upper body');
+  await expect(page.locator('.tune', { hasText: 'Leg days' })).toContainText('2 a week');
+  await page.getByRole('button', { name: 'I pick them' }).click();
+
+  // Derny's own choice is the start, and a tap changes a day.
+  const week = page.getByRole('group', { name: 'Days with strength training' });
+  await expect(week.getByRole('button', { name: /: legs$/ })).toHaveCount(2);
+  await expect(week.getByRole('button', { name: /: upper body$/ })).toHaveCount(2);
+  const wish = { Monday: 'legs', Tuesday: 'none', Wednesday: 'upper body', Thursday: 'none', Friday: 'legs', Saturday: 'none', Sunday: 'upper body' };
+  for (const [day, what] of Object.entries(wish)) {
+    const button = week.getByRole('button', { name: new RegExp(`^${day}`) });
+    for (let i = 0; i < 2 && !(await button.getAttribute('aria-label'))!.endsWith(`: ${what}`); i++) await button.click();
+    await expect(button).toHaveAccessibleName(`${day}: ${what}`);
+  }
+  await next(page);
+  await next(page);
+  await seconds(page, 0.5);
+  // Legs on Friday are in the way of the long ride on Saturday, and Derny knows where they wouldn't be.
+  await expect(page.getByText(/^The long ride comes right after a leg day.* \w+day and \w+day would suit your legs better\.$/)).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Derny picks them' }).click();
+  await expect(week).toHaveCount(0);
+  await next(page);
+  await next(page);
+  await seconds(page, 0.5);
+  await expect(page.getByText('After each leg day there is an easy day, a swim or a day off.')).toBeVisible();
+  await page.getByRole('button', { name: 'Start this plan' }).first().click();
+  await expect(page.getByText(/ in \d sessions, plus 4 for strength\./)).toBeVisible();
+  await expect(row(page, 'Leg day')).toHaveCount(2);
+  await expect(row(page, 'Upper body')).toHaveCount(2);
+  await expect(row(page, 'Upper body').first()).toHaveText('Upper body1 h');
+  // Nothing to tick off before its day.
+  await expect(page.getByRole('button', { name: /^Tick off/ })).toHaveCount(0);
+
+  await page.clock.pauseAt(new Date('2027-01-03T20:00:00')); // the first Sunday
+  await page.goto('/#/history');
+  await page.goto('/#/plan');
+  await page.getByRole('button', { name: 'Tick off Leg day' }).first().click();
+  await expect(row(page, 'Leg day').first()).toContainText(/1 h done, load \d+/);
+  await page.getByRole('button', { name: 'Tick off Upper body' }).first().click();
+  await expect(row(page, 'Upper body').first()).toHaveText('Upper body1 h done');
+  await expect(page.getByText(/, strength 2 of 4\./)).toBeVisible();
+  await expect(page.locator('.toast')).toContainText('Upper body is done');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(row(page, 'Upper body').first()).toContainText('Missed');
+  await expect(page.getByText(/, strength 1 of 4\./)).toBeVisible();
+  await page.goto('/#/history');
+  await expect(page.getByRole('button', { name: /Leg day/ })).toContainText('Effort 7, load');
 });
 
 test('says so when a goal is too big, and offers a smaller one', async ({ app: page }) => {
@@ -139,7 +204,7 @@ test('logs a swim, moves a ride, eases it, leaves it out, and undoes that', asyn
   await page.getByRole('button', { name: '6, hard' }).click();
   await page.getByRole('button', { name: 'Mark as done' }).click();
   await expect(page.getByText('38 min of 45 min, load 44, on Saturday 26 December.')).toBeVisible();
-  await seconds(page, 4); // until the message is gone
+  await message(page, 'is done');
   await page.getByRole('link', { name: 'Back to the week' }).click();
   await expect(row(page, 'Technique swim').first()).toContainText('38 min done');
 
@@ -157,12 +222,12 @@ test('logs a swim, moves a ride, eases it, leaves it out, and undoes that', asyn
   await page.getByRole('button', { name: 'Bring it back' }).click();
   await page.getByRole('button', { name: 'Leave out' }).click();
   await expect(page.getByText('You left this one out.')).toBeVisible();
-  await seconds(page, 8);
+  await message(page, 'Left out');
   await page.getByRole('link', { name: 'Back to the week' }).click();
   await expect(ride).toContainText('Left out');
   await ride.click();
   await page.getByRole('button', { name: 'Put it back' }).click();
-  await seconds(page, 8);
+  await expect(page.getByText('You left this one out.')).toHaveCount(0);
   await page.getByRole('link', { name: 'Back to the week' }).click();
   await expect(ride).toHaveText(before);
 

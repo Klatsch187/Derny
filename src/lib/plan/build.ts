@@ -1,7 +1,8 @@
 import { addDays, weekStart } from '../metrics/form';
 import { easyRide, ftpTest, hardRide, longRide, openers, recoveryRide, sharpener, type Family, type Ride } from './bike';
 import { goalOf, isTriathlon, type Goal } from './goals';
-import { brickRun, easyRun, firstWalk, hardRun, longRun, nextWalk, raceDay, strength, swim, WALK_MINUTES, type Part } from './land';
+import { brickRun, easyRun, firstWalk, hardRun, longRun, nextWalk, raceDay, swim, WALK_MINUTES, type Part } from './land';
+import { legDay, strengthOf, upperBody } from './strength';
 import type { Phase, PlanInput, PlanWeek, Role, Session, Sport, StyleId } from './types';
 import { place, roster, type Placed } from './week';
 
@@ -13,6 +14,8 @@ import { place, roster, type Placed } from './week';
  * - Every fourth week is lighter, counted back from the event.
  * - The long run never gets more than a tenth longer than the longest one of the last 30 days.
  * - Before the event the hours come down by about half while the hard efforts stay.
+ *
+ * What the rider's own strength training changes is in strength.ts.
  */
 
 const toUtc = (key: string) => {
@@ -83,7 +86,7 @@ export function outline(input: PlanInput, style: StyleId, today: string): Outlin
   const start = firstDay(today, input.date);
   const first = weekStart(start);
   const n = Math.max(1, daysBetween(first, weekStart(input.date)) / 7 + 1);
-  const slots = place(roster(input, goal, style), input.days);
+  const slots = place(roster(input, goal, style), input.days, strengthOf(input).sameDay);
 
   // What the calendar allows: the time on days with training, as far as the trainings there can use it.
   const free = Math.min(goal.hours.most * 60, input.days.reduce((a, m, d) => a + Math.min(m, slots.reduce((b, s) => b + (s.day === d ? s.want : 0), 0)), 0));
@@ -189,11 +192,19 @@ function families(style: StyleId, phase: Phase, goal: Goal, turn: number): [Fami
 
 type Draft = (Ride | Part) & { role: Role; sport: Sport; date: string; rung?: string };
 
-/** Hours a day needs to be free before a run is added to the long ride. */
+/** Minutes a day needs to be free before a run is added to the long ride. */
 const BRICK_ROOM = 75;
 
+/** Leg days end this many days before an event. What they brought lasts for weeks. */
+const LAST_LEGS = 10;
+
 export function fill(input: PlanInput, style: StyleId, o: Outline): Omit<Session, 'id'>[] {
-  const { goal, slots } = o;
+  const { goal } = o;
+  const slots = o.slots.filter((s) => s.sport !== 'strength');
+  const gym = o.slots.filter((s) => s.sport === 'strength');
+  const lift = strengthOf(input).minutes;
+  /** Days with training for the legs so far. */
+  const legs = new Set<string>();
   const tri = isTriathlon(goal);
   const runs = tri && input.running !== 'no';
   const out: Draft[] = [];
@@ -216,19 +227,23 @@ export function fill(input: PlanInput, style: StyleId, o: Outline): Omit<Session
     const left = [...input.days];
     const day = (s: Placed) => addDays(w.start, s.day);
     // The first week may start in the middle, and the last six days before an event have their own rules.
-    const mine = slots.filter((s) => day(s) >= o.start && (!goal.event || day(s) < addDays(input.date, -6)));
-    if (!mine.length) continue;
+    const now = (s: Placed) => day(s) >= o.start && (!goal.event || day(s) < addDays(input.date, -6));
+    const mine = slots.filter(now);
+    const light = w.kind !== 'load';
+    // In light weeks and close to the event one leg day is enough.
+    const peak = !!goal.event && w.phase === 'peak';
+    const lifts = gym.filter((s) => now(s) && (s.kind === 'upper' || ((s.role === 'legs-1' || !(light || peak)) && (!goal.event || day(s) < addDays(input.date, -LAST_LEGS)))));
+    for (const s of lifts) if (s.kind === 'legs') legs.add(day(s));
+    if (!mine.length && !lifts.length) continue;
     const time = (list: Placed[]) => [...new Set(list.map((s) => s.day))].reduce((a, d) => a + input.days[d]!, 0);
-    let budget = five((w.minutes * time(mine)) / time(slots));
+    let budget = mine.length ? five((w.minutes * time(mine)) / time(slots)) : 0;
     const drafts: (Draft & { slot: Placed })[] = [];
     const running = w.walk === null; // no walking breaks any more
     const add = (slot: Placed, part: (Ride | Part) & { rung?: string }, role: Role = slot.role, sport: Sport = slot.sport) => {
       drafts.push({ ...part, role, sport, date: day(slot), slot });
       left[slot.day]! -= part.minutes;
-      // Strength comes on top: it tires differently, and would never win against another ride.
-      if (role !== 'strength-1') budget -= part.minutes;
+      budget -= part.minutes;
     };
-    const light = w.kind !== 'load';
     if (w.kind === 'rest') rests++;
     const testing = w.kind === 'rest' && !final && rests % 2 === 1 && rests > 1;
     // Two gentle weeks for everybody who hasn't trained much lately.
@@ -236,12 +251,10 @@ export function fill(input: PlanInput, style: StyleId, o: Outline): Omit<Session
     /** Easy trainings get their final length at the end, when it's clear how much time is left. */
     const open: { slot: Placed; minutes: number; most: number }[] = [];
     const longDay = slots.find((s) => s.role === 'long-ride')?.day;
-    let homeless: Placed | undefined;
 
     for (const s of mine) {
       const free = left[s.day]!;
-      if (s.role === 'strength-1' && w.kind === 'load' && free < 25) homeless = s;
-      const top = s.role.startsWith('long') || s.role === 'strength-1' || budget >= s.min * 0.85;
+      const top = s.role.startsWith('long') || budget >= s.min * 0.85;
       if (!top || free < (s.kind === 'hard' ? s.min : Math.min(s.min, 25))) continue;
       switch (s.role) {
         case 'long-ride': {
@@ -278,7 +291,9 @@ export function fill(input: PlanInput, style: StyleId, o: Outline): Omit<Session
           break;
         }
         case 'run-hard': {
-          const fit = running && w.run >= 35 && !light && !(w.phase === 'base' && input.before === 'never');
+          // Fast running on sore legs is how runners get hurt.
+          const sore = legs.has(addDays(day(s), -1));
+          const fit = running && w.run >= 35 && !light && !sore && !(w.phase === 'base' && input.before === 'never');
           if (!fit) {
             open.push({ slot: s, minutes: Math.min(s.min, w.run || 20, free), most: Math.min(free, 45, w.run) });
             break;
@@ -290,11 +305,6 @@ export function fill(input: PlanInput, style: StyleId, o: Outline): Omit<Session
           level.set(f, at(f) + 1);
           break;
         }
-        case 'strength-1':
-        case 'strength-2':
-          if (w.kind === 'taper' || final || (light && s.role === 'strength-2')) break;
-          add(s, strength(free >= 30 ? 30 : 25, w.phase, turn('strength')));
-          break;
         default: {
           const most = s.sport === 'swim' ? s.want : s.sport === 'run' ? Math.min(60, w.run) : style === 'compact' ? 75 : 105;
           open.push({ slot: s, minutes: Math.min(s.min, free, s.sport === 'run' ? w.run || 20 : s.min), most: Math.min(free, light ? most * 0.7 : most) });
@@ -305,14 +315,6 @@ export function fill(input: PlanInput, style: StyleId, o: Outline): Omit<Session
         left[s.day]! -= last.minutes;
         budget -= last.minutes;
       }
-    }
-
-    // Strength often has to make way for a longer interval session on its day. Any other day with room will do.
-    if (homeless) {
-      const kinds = (d: number) => mine.filter((s) => s.day === d).map((s) => s.kind);
-      const price = (d: number) => (kinds(d).includes('hard') ? 0 : kinds(d).includes('long') ? 2 : 1) + (kinds((d + 1) % 7).some((k) => k === 'hard' || k === 'long') ? 1 : 0) + (d === longDay ? 2 : 0);
-      const days = [...new Set(mine.map((s) => s.day))].filter((d) => left[d]! >= 25).sort((a, b) => price(a) - price(b));
-      if (days.length) add({ ...homeless, day: days[0]! }, strength(left[days[0]!]! >= 30 ? 30 : 25, w.phase, turn('strength')));
     }
 
     // Hand out what is left of the week, five minutes at a time, to the sport that is furthest behind.
@@ -343,9 +345,17 @@ export function fill(input: PlanInput, style: StyleId, o: Outline): Omit<Session
       const easy = role.includes('hard') ? (`${sport}-easy` as Role) : role;
       drafts.push({ ...part, role: sport === 'run' && slot.day === longDay ? 'brick' : easy, sport, date: day(slot), slot });
     }
+    // The rider's own strength training, on top of all that.
+    for (const s of lifts) {
+      const part = s.kind === 'upper' ? upperBody(lift) : legDay(lift, { light: w.kind === 'taper' ? 'taper' : light ? 'rest' : null, peak, first: turn('legs') < 2 });
+      drafts.push({ ...part, role: s.role, sport: s.sport, date: day(s), slot: s });
+    }
+
     if (w.kind === 'load') loads++;
-    // In the order of the day: the ride before the run off the bike, strength last.
-    drafts.sort((a, b) => (a.date === b.date ? rank(a) - rank(b) : a.date < b.date ? -1 : 1));
+    // In the order of the day: whatever is hard first, the run off the bike right after the ride. Legs go before an easy ride.
+    const fresh = new Set(drafts.filter((d) => d.sport !== 'strength' && rank(d) === 0).map((d) => d.date));
+    const order = (d: Draft) => (d.sport === 'strength' ? (fresh.has(d.date) ? 4 : -1) : rank(d));
+    drafts.sort((a, b) => (a.date === b.date ? order(a) - order(b) : a.date < b.date ? -1 : 1));
     for (const { slot: _, ...d } of drafts) out.push(d);
   }
 
@@ -353,7 +363,7 @@ export function fill(input: PlanInput, style: StyleId, o: Outline): Omit<Session
     const last = lastDays(input, goal, o);
     // The week before may already be full. There the least important ones stay out, so that a day off remains.
     for (const w of o.weeks) {
-      const mine = (list: Draft[]) => list.filter((d) => d.date >= w.start && d.date < addDays(w.start, 7));
+      const mine = (list: Draft[]) => list.filter((d) => d.date >= w.start && d.date < addDays(w.start, 7) && !d.role.startsWith('upper'));
       while (new Set([...mine(out), ...mine(last)].map((d) => d.date)).size > 6) {
         const least = mine(last).filter((d) => d.sport !== 'race').sort((a, b) => a.load - b.load)[0];
         if (!least) break;
@@ -362,10 +372,12 @@ export function fill(input: PlanInput, style: StyleId, o: Outline): Omit<Session
     }
     out.push(...last);
   }
-  return out;
+  // A test only tells the truth with fresh legs.
+  const tests = out.flatMap((d) => ('test' in d && d.test ? [d.date] : []));
+  return out.filter((d) => !(d.role.startsWith('legs') && tests.some((t) => t > d.date && t <= addDays(d.date, 2))));
 }
 
-const rank = (d: { role: Role; sport: Sport }) => (d.role === 'brick' ? 3 : d.sport === 'strength' ? 4 : d.role.startsWith('long') || d.role.includes('hard') ? 0 : 1);
+const rank = (d: { role: Role }) => (d.role === 'brick' ? 3 : d.role.startsWith('long') || d.role.includes('hard') ? 0 : 1);
 
 /** The six days before the event, and the day itself. */
 function lastDays(input: PlanInput, goal: Goal, o: Outline): Draft[] {

@@ -33,6 +33,8 @@ export const longDay = (t: number | string) => DAY_LONG.format(typeof t === 'str
 export const weekday = (key: string) => WEEKDAY.format(parse(key));
 export const date = (t: number | string) => DATE.format(typeof t === 'string' ? parse(t) : t);
 export const time = (t: number) => TIME.format(t);
+/** The year to write behind a day that is so far away that it could be mistaken for one much closer: " 2028" */
+export const year = (key: string, now = Date.now()) => (Math.abs(parse(key).getTime() - now) > 300 * 86_400_000 ? ` ${key.slice(0, 4)}` : '');
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0');

@@ -5,9 +5,10 @@ import { readiness } from '../../../lib/metrics/ready';
 import { daysBetween } from '../../../lib/plan/build';
 import { calendarFile } from '../../../lib/plan/calendar';
 import { goalOf, isTriathlon } from '../../../lib/plan/goals';
-import { behind, easeSession, easier, endPlan, findSession, quiet, restoreSession, resultOf, sessionsIn, sessionsOn, statusOf } from '../../../lib/plan/live';
+import { behind, easeSession, easier, endPlan, extraLegs, findSession, quiet, restoreSession, resultOf, sessionsIn, sessionsOn, statusOf } from '../../../lib/plan/live';
 import { todayKey } from '../../../lib/today';
 import { seasonWeeks } from '../../../lib/plan/shape';
+import { anyStrength, strengthOf } from '../../../lib/plan/strength';
 import type { Phase, Plan } from '../../../lib/plan/types';
 import { activities, body, plan, putPlan, realRides } from '../../../lib/store/state';
 import { saveFile } from '../../../lib/files/save';
@@ -26,11 +27,11 @@ import { LogSheet } from './Sheets';
 
 export const planName = (p: Plan) => p.input.event || (p.input.goal === 'longride' ? `${p.input.km ?? 150} km ride` : goalOf(p.input).name);
 
-/** Everything trained in a week, planned or not, in minutes. */
+/** Everything trained in a week, planned or not, in minutes. Strength training is counted on its own. */
 export function trainedIn(week: string): number {
   const end = addDays(week, 7);
   const inside = (d: string) => d >= week && d < end;
-  return Math.round(realRides.value.filter((r) => inside(dayKey(new Date(r.startedAt)))).reduce((a, r) => a + r.summary.seconds / 60, 0) + activities.value.filter((a) => inside(a.date) && a.sport !== 'race').reduce((a, x) => a + x.minutes, 0));
+  return Math.round(realRides.value.filter((r) => inside(dayKey(new Date(r.startedAt)))).reduce((a, r) => a + r.summary.seconds / 60, 0) + activities.value.filter((a) => inside(a.date) && a.sport !== 'race' && a.sport !== 'strength').reduce((a, x) => a + x.minutes, 0));
 }
 
 const PHASE: Record<Phase, string> = { base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper' };
@@ -137,7 +138,7 @@ function Running({ p }: { p: Plan }) {
           </button>
         </div>
         <p class="small soft">
-          The lap is your season: one block per week, as high as its hours, with the hard minutes in their colour. The white line is what you did{isTriathlon(goal) ? ', all sports together' : ''}.{' '}
+          The lap is your season: one block per week, as high as its hours, with the hard minutes in their colour. The white line is what you did{isTriathlon(goal) ? ', all sports together' : ''}. {anyStrength(strengthOf(p.input)) && 'Strength training is not part of it. '}
           <a href={href('/plan/about')}>How Derny plans</a>
         </p>
       </div>
@@ -158,11 +159,20 @@ const togo = (today: string, end: string, event: boolean) => {
 const weekTitle = (start: string, now: string) => (start === now ? 'This week' : start === addDays(now, 7) ? 'Next week' : start === addDays(now, -7) ? 'Last week' : `${date(start)} to ${date(addDays(start, 6))}`);
 
 function Volume({ p, week, today }: { p: Plan; week: string; today: string }) {
-  const list = sessionsIn(p, week).filter((s) => s.sport !== 'race');
+  const all = sessionsIn(p, week).filter((s) => s.sport !== 'race');
+  const list = all.filter((s) => s.sport !== 'strength');
+  const gym = all.length - list.length;
+  const lifted = all.filter((s) => s.sport === 'strength' && resultOf(s)).length;
   const minutes = list.reduce((a, s) => a + s.minutes, 0);
   const did = trainedIn(week);
   if (!minutes && !did) return null;
-  return <b class="nowrap">{did && week <= today ? `${hours(did * 60)} of ${hours(minutes * 60)} done.` : `${hours(minutes * 60)} in ${count(list.length, 'session')}.`}</b>;
+  const running = did > 0 && week <= today;
+  return (
+    <>
+      <b class="nowrap">{running ? `${hours(did * 60)} of ${hours(minutes * 60)} done` : `${hours(minutes * 60)} in ${count(list.length, 'session')}`}</b>
+      {gym > 0 && <span class="nowrap">{running || lifted ? `, strength ${lifted} of ${gym}` : `, plus ${gym} for strength`}</span>}.
+    </>
+  );
 }
 
 function Days({ p, week, today }: { p: Plan; week: string; today: string }) {
@@ -214,15 +224,17 @@ function Notices({ p, over, today }: { p: Plan; over: boolean; today: string }) 
   return <TiredToday p={p} today={today} />;
 }
 
-/** On a morning when HRV and pulse ask for rest, a hard session can become an easy one. */
+/** On a morning when HRV and pulse ask for rest, or after a leg day the plan didn't know of, a hard session can become an easy one. */
 export function TiredToday({ p, today }: { p: Plan; today: string }) {
   const ready = readiness(body.value, today);
-  const s = sessionsOn(p, today).find((x) => (x.effort >= 6 || x.role.startsWith('long')) && statusOf(x, today) === 'open' && easier(x));
-  if (!ready?.tired || !s) return null;
+  const open = sessionsOn(p, today).filter((x) => statusOf(x, today) === 'open' && easier(x));
+  const tired = ready?.tired ? open.find((x) => x.effort >= 6 || x.role.startsWith('long')) : undefined;
+  const s = tired ?? (extraLegs(p, today) ? open.find((x) => x.effort >= 6 && x.sport !== 'swim') : undefined);
+  if (!s) return null;
   return (
     <div class="notice">
       <p>
-        {ready.text} Today would be {s.name}.
+        {tired ? ready!.text : 'You trained your legs yesterday, so they are likely to be heavy.'} Today would be {s.name}.
       </p>
       <button
         class="btn btn-main btn-small"
@@ -238,7 +250,7 @@ export function TiredToday({ p, today }: { p: Plan; today: string }) {
 
 function Over({ p }: { p: Plan }) {
   const goal = goalOf(p.input);
-  const list = p.sessions.filter((s) => s.sport !== 'race');
+  const list = p.sessions.filter((s) => s.sport !== 'race' && s.sport !== 'strength');
   const did = list.filter((s) => resultOf(s)).length;
   const total = p.weeks.reduce((a, w) => a + trainedIn(w.start), 0);
   const race = p.sessions.find((s) => s.sport === 'race');

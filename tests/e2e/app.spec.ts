@@ -187,6 +187,12 @@ for (const [name, width, height] of [
     await page.goto('/#/plan');
     await page.getByRole('button', { name: 'Half Ironman' }).click();
     for (const step of ['date', 'time', 'now']) {
+      if (step === 'time') {
+        for (const what of ['leg days', 'leg days', 'leg days', 'upper body']) await page.getByRole('button', { name: `More: ${what}` }).click();
+        await page.getByRole('button', { name: 'I pick them' }).click();
+        await fits('plan, strength on fixed days');
+        await page.getByRole('button', { name: 'Derny picks them' }).click();
+      }
       await fits(`plan, ${step}`);
       await page.getByRole('button', { name: 'Next', exact: true }).click();
     }

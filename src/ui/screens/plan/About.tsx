@@ -50,12 +50,19 @@ export function PlanAbout() {
       </Part>
       <Part title="Strength">
         <p>
-          Strength training makes runners, cyclists and swimmers <Src to="https://pubmed.ncbi.nlm.nih.gov/28459360/">more economical</Src>. It is the first thing to leave out when time is short.
+          Strength training makes runners, cyclists and swimmers <Src to="https://pubmed.ncbi.nlm.nih.gov/28459360/">more economical</Src>. What you do there is up to you; Derny only plans when. A leg day tires the muscles you ride with: cyclists who were new to it had <Src to="https://pmc.ncbi.nlm.nih.gov/articles/PMC11199296/">sore legs for two days</Src>, well-trained ones who were used to it had{' '}
+          <Src to="https://pmc.ncbi.nlm.nih.gov/articles/PMC5845014/">their sprint power back after one</Src>. So it counts as a hard session. A week has four of those at most, and if yours allows it, nothing hard comes the day after a leg day. Training other muscles <Src to="https://doi.org/10.1007/s40279-021-01456-3">hardly weakens the legs</Src>, so it has no load and goes wherever there is room.
+        </p>
+        <p>
+          Strength and a ride on the same day are fine. For your endurance it makes <Src to="https://doi.org/10.3389/fphys.2023.1072679">no difference</Src> which of them comes first, and with <Src to="https://pmc.ncbi.nlm.nih.gov/articles/PMC8891239/">three hours in between</Src> the ride doesn’t hold back your strength either. Only intervals need fresh legs, so on those days the ride comes first.
+        </p>
+        <p>
+          For cyclists <Src to="https://doi.org/10.1111/sms.70377">two leg days a week</Src> are enough to get stronger, and one keeps what you have. That is why the plan goes down to one in light weeks and in the last weeks before an event, and to none in the last ten days. What you have gained <Src to="https://doi.org/10.3390/sports9010001">lasts for weeks</Src>.
         </p>
       </Part>
       <Part title="What it can’t know">
         <p>
-          Swims, runs and strength are counted by how long and how hard you say they were, which is an estimate. Derny doesn’t see how you slept, whether your knee hurts or how the water felt. If the plan and your body disagree, believe your body: move, ease or leave out what doesn’t fit, and see a doctor if something worries you.
+          Swims, runs and leg days are counted by how long and how hard you say they were, which is an estimate. Derny doesn’t see how you slept, whether your knee hurts or how the water felt. If the plan and your body disagree, believe your body: move, ease or leave out what doesn’t fit, and see a doctor if something worries you.
         </p>
       </Part>
       <p>

@@ -292,6 +292,7 @@ await step('makes a training plan and saves it as a calendar file', async () => 
   for (const question of ['How much time do you have?', 'Where are you now?', 'Your plan']) {
     await button('Next').click();
     await page.getByRole('heading', { level: 1, name: question }).waitFor();
+    if (question.startsWith('How much time')) for (const what of ['leg days', 'upper body', 'upper body']) await button(`More: ${what}`).click();
     await fits();
   }
   await sleep(1500);
@@ -308,7 +309,7 @@ await step('makes a training plan and saves it as a calendar file', async () => 
   await sleep(500);
   const ics = shell(`cat /sdcard/Download/${file}`);
   assert.match(ics, /^BEGIN:VCALENDAR/);
-  assert.match(ics, /SUMMARY:Olympic triathlon/);
+  for (const name of ['Olympic triathlon', 'Leg day', 'Upper body']) assert.match(ics, new RegExp(`SUMMARY:${name}`));
   assert.match(ics, /END:VCALENDAR\s*$/);
   // The questions are done, so back leads to the page before the plan.
   shell('input keyevent KEYCODE_BACK');

@@ -1032,6 +1032,37 @@ tbody tr {
   background: var(--chalk);
   color: var(--ink);
 }
+.plan-row-do {
+  display: flex;
+  align-items: center;
+}
+.plan-row-do > a {
+  flex: 1;
+  min-width: 0;
+}
+.tick-do {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-right: -10px;
+}
+.tick-do .tick {
+  background: none;
+  color: var(--chalk-2);
+  box-shadow: inset 0 0 0 1.5px var(--chalk-3);
+}
+.tick-do:active .tick {
+  background: var(--chalk);
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .tick-do:hover .tick {
+    background: var(--bank-high);
+    color: var(--chalk);
+  }
+}
 .plan-foot {
   display: grid;
   gap: 18px;
@@ -1074,6 +1105,9 @@ tbody tr {
 }
 .prose p {
   max-width: 66ch;
+}
+.prose p + p {
+  margin-top: 12px;
 }
 .prose h2 {
   margin-bottom: 8px;
@@ -1225,9 +1259,56 @@ tbody tr {
   gap: 10px;
   justify-items: start;
 }
-.setup > .switch {
+.setup-strength {
+  display: grid;
+  gap: 18px;
   max-width: 560px;
+}
+.setup-strength h2 {
+  margin-bottom: 8px;
+}
+.setup-strength > .switch {
   border-block: 1px solid var(--seam);
+}
+.weekpick {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.weekpick button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-height: 62px;
+  border-radius: 12px;
+  background: var(--bank);
+  color: var(--chalk-2);
+  font-size: 13px;
+}
+.weekpick b {
+  font-weight: 600;
+  color: var(--chalk-3);
+}
+@media (max-width: 380px) {
+  .weekpick b {
+    font-size: 12px;
+    letter-spacing: -0.01em;
+  }
+}
+.weekpick [data-is='legs'] {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.weekpick [data-is='legs'] b {
+  color: var(--ink);
+}
+.weekpick [data-is='other'] {
+  background: var(--bank-high);
+  color: var(--chalk);
+}
+.weekpick [data-is='other'] b {
+  color: var(--chalk);
 }
 .more summary {
   cursor: pointer;

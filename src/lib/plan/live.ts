@@ -7,7 +7,8 @@ import { isHard, type Option } from './advise';
 import { daysBetween } from './build';
 import { eased } from './ease';
 import { loadFrom, nextWalk } from './land';
-import type { Activity, Content, Plan, PlanInput, Session, Sport } from './types';
+import { isLegs, legsDone, musclesOf, strengthLoad } from './strength';
+import type { Activity, Content, Muscles, Plan, PlanInput, Session, Sport } from './types';
 
 /** The plan the rider follows: what is done, what comes next, and how it changes on the way. */
 
@@ -54,6 +55,26 @@ export function statusOf(s: Session, today = todayKey()): Status {
 export const sessionsOn = (p: Plan, day: string) => p.sessions.filter((s) => s.date === day);
 export const sessionsIn = (p: Plan, week: string) => p.sessions.filter((s) => s.date >= week && s.date < addDays(week, 7));
 export const findSession = (id: string) => plan.value?.sessions.find((s) => s.id === id) ?? null;
+
+/** Hard or long: what needs fresh legs. */
+const demanding = (s: Session) => s.sport !== 'strength' && s.sport !== 'swim' && (isHard(s) || s.role.startsWith('long') || !!s.test);
+
+/** What a leg day right next to a training means for it, or the other way round. */
+export function legsNote(p: Plan, s: Session): string | null {
+  if (s.sport === 'swim' || s.sport === 'race' || statusOf(s) !== 'open') return null;
+  const others = (day: string) => sessionsOn(p, day).filter((x) => x.id !== s.id && !x.skipped);
+  const same = others(s.date);
+  if (s.sport === 'strength') {
+    if (!isLegs(s)) return null;
+    const hard = same.find(demanding);
+    if (hard) return `${hard.name} is on the same day. Do that first, while your legs are fresh, and leave three hours in between if you can.`;
+    return same.some((x) => x.sport !== 'strength') ? 'What you do first on this day makes no difference. Three hours in between are good if you have them.' : null;
+  }
+  const legs = (day: string) => others(day).some((x) => isLegs(x) && statusOf(x) !== 'missed') || !!legsDone(activities.value, day);
+  if (legs(s.date)) return demanding(s) ? 'It’s a leg day too. Do this first, while your legs are fresh, and leave three hours in between if you can.' : 'It’s a leg day too. The order makes no difference. Three hours in between are good if you have them.';
+  if (demanding(s) && legs(addDays(s.date, -1))) return 'It comes right after a leg day. If your legs feel heavy, move it by a day or make it easier.';
+  return null;
+}
 
 /** Rides that belong to no training of the plan yet, for the day of a session and the days around it. */
 export function looseRides(p: Plan, s: Session): Ride[] {
@@ -133,12 +154,23 @@ export const restoreSession = (id: string) =>
   });
 
 /** Writes down a training that didn't happen on the trainer. */
-export async function logActivity(a: { date: string; sport: Sport; name: string; minutes: number; effort: number; sessionId?: string; id?: string }) {
+export async function logActivity(a: { date: string; sport: Sport; name: string; minutes: number; effort: number; muscles?: Muscles; sessionId?: string; id?: string }) {
   // The plan knows how much of an interval session is rest; a number for the effort alone doesn't.
   const s = a.sessionId ? findSession(a.sessionId) : null;
   const share = s ? s.load / Math.max(1, loadFrom(s.minutes, s.effort)) : 1;
-  const load = Math.round(loadFrom(a.minutes, a.effort) * (a.effort === s?.effort ? share : Math.min(1, share)));
-  await putActivity({ id: a.id ?? newId(), date: a.date, sport: a.sport, name: a.name, minutes: a.minutes, effort: a.effort, load, ...(a.sessionId ? { sessionId: a.sessionId } : {}), updatedAt: Date.now() });
+  const muscles = musclesOf(s ?? a);
+  const load = muscles ? strengthLoad(a.minutes, a.effort, muscles) : Math.round(loadFrom(a.minutes, a.effort) * (a.effort === s?.effort ? share : Math.min(1, share)));
+  await putActivity({ id: a.id ?? newId(), date: a.date, sport: a.sport, name: a.name, minutes: a.minutes, effort: a.effort, load, ...(muscles ? { muscles } : {}), ...(a.sessionId ? { sessionId: a.sessionId } : {}), updatedAt: Date.now() });
+}
+
+/** Ticks a session off just as it was planned, or on the day it was missed. */
+export const didIt = (s: Session) => logActivity({ date: s.date > todayKey() ? todayKey() : s.date, sport: s.sport, name: s.name, minutes: s.minutes, effort: s.effort, sessionId: s.id });
+
+/** Leg training yesterday that the plan didn't have there, so that today may be too much. */
+export function extraLegs(p: Plan, today = todayKey()): Activity | null {
+  const day = addDays(today, -1);
+  const a = legsDone(activities.value, day);
+  return a && !p.sessions.some((s) => isLegs(s) && s.date === day && !s.was) ? a : null;
 }
 
 /** Takes back that a training was done. */
@@ -180,7 +212,7 @@ export function merged(p: Plan, input: PlanInput, o: Option): Plan {
     if (s.date < start) continue;
     // Already done ahead of time, so the new plan doesn't ask for it again.
     const week = weekStart(s.date);
-    const same = fresh.filter((f) => weekStart(f.date) === week && f.sport === s.sport);
+    const same = fresh.filter((f) => weekStart(f.date) === week && f.sport === s.sport && isLegs(f) === isLegs(s));
     const twin = same.find((f) => f.role === s.role) ?? same.find((f) => f.date === s.date) ?? same[0];
     if (twin) fresh.splice(fresh.indexOf(twin), 1);
   }
@@ -213,11 +245,11 @@ export interface Recent {
   longRun: number;
 }
 
-/** What was trained in the last four weeks, from everything Derny knows. Null if it knows nothing. */
+/** What was trained in the last four weeks, from everything Derny knows. Null if it knows nothing. Strength training is another matter. */
 export function recentTraining(today = todayKey()): Recent | null {
   const all = [
     ...realRides.value.map((r) => ({ date: rideDay(r), sport: 'bike' as Sport, minutes: r.summary.seconds / 60 })),
-    ...activities.value.map((a) => ({ date: a.date, sport: a.sport, minutes: a.minutes })),
+    ...activities.value.filter((a) => a.sport !== 'strength').map((a) => ({ date: a.date, sport: a.sport, minutes: a.minutes })),
   ].filter((x) => x.date <= today);
   if (!all.length) return null;
   const since = addDays(today, -27);
@@ -264,7 +296,7 @@ export function behind(p: Plan, today = todayKey()): { missed: number; of: numbe
   // Nobody wants to hear this in the first week.
   if ((p.quietUntil && today < p.quietUntil) || daysBetween(p.from, today) < 7) return null;
   const since = [addDays(today, -14), p.from].sort().at(-1)!;
-  const list = p.sessions.filter((s) => s.date >= since && s.date < today && s.sport !== 'race');
+  const list = p.sessions.filter((s) => s.date >= since && s.date < today && s.sport !== 'race' && s.sport !== 'strength');
   const asked = list.reduce((a, s) => a + s.load, 0);
   if (list.length < 4 || !asked) return null;
   const got = list.reduce((a, s) => a + Math.min(s.load * 1.2, resultOf(s)?.load ?? 0), 0);

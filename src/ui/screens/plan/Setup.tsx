@@ -1,12 +1,13 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { addDays, weekStart } from '../../../lib/metrics/form';
-import { firstMonday, judge, lastDay, option, recommend, spell, USUAL, withArticle, type Option } from '../../../lib/plan/advise';
+import { firstMonday, judge, lastDay, option, recommend, spell, USUAL, withArticle, type Option, type Verdict } from '../../../lib/plan/advise';
 import { daysBetween } from '../../../lib/plan/build';
 import { GOALS, goalOf, isTriathlon, styleOf, STYLES, type Goal } from '../../../lib/plan/goals';
 import { adjustPlan, recentTraining, startPlan } from '../../../lib/plan/live';
 import { todayKey } from '../../../lib/today';
 import { goalShape, seasonWeeks, seasonZone } from '../../../lib/plan/shape';
+import { openDays } from '../../../lib/plan/strength';
 import type { PlanInput, Session, StyleId } from '../../../lib/plan/types';
 import { plan, profile } from '../../../lib/store/state';
 import { NumberField } from '../../components/NumbersSheet';
@@ -15,7 +16,7 @@ import { MiniSession } from '../../components/SessionRow';
 import { Stepper } from '../../components/Stepper';
 import { MiniPlan } from '../../components/Velodrome';
 import { WeekTime } from '../../components/WeekTime';
-import { count, day, hours, longDay } from '../../format';
+import { count, day, hours, longDay, year } from '../../format';
 import { useSize } from '../../hooks';
 import { IconLeft } from '../../icons';
 import { go, href } from '../../router';
@@ -23,6 +24,8 @@ import { toast } from '../../toast';
 import { finishSteps, stepBack, useStep } from '../../trail';
 import { bandPath, lapPath, makeTrack } from '../../track';
 import { beginPlan, chooseStyle, dropPlanDraft, edit, planDraft } from './draft';
+import { Pick } from './Pick';
+import { StrengthPart } from './StrengthPart';
 
 const STEPS = ['goal', 'date', 'time', 'now', 'plan'] as const;
 export type StepId = (typeof STEPS)[number];
@@ -209,7 +212,8 @@ function DateStep({ input, goal }: StepProps) {
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 function TimeStep({ input, goal }: StepProps) {
-  const total = input.days.reduce((a, b) => a + b, 0) / 60;
+  const days = openDays(input);
+  const total = days.reduce((a, b) => a + b, 0) / 60;
   const { tight, good, most } = goal.hours;
   const it = lower(withArticle(goal.id));
   const long = goal.needs.bike[1];
@@ -219,7 +223,9 @@ function TimeStep({ input, goal }: StepProps) {
       <p>
         <b>{total ? `${spell(total * 60)} a week.` : 'No time yet.'}</b>{' '}
         {total < 0.75
-          ? 'Pull up at least one day.'
+          ? input.days.some((m) => m >= 45)
+            ? 'All of it is on days that strength training has for itself.'
+            : 'Pull up at least one day.'
           : total > most
             ? `More than ${it} needs, so the plan won’t use all of it.`
             : total >= good
@@ -227,8 +233,9 @@ function TimeStep({ input, goal }: StepProps) {
               : total >= tight
                 ? `Possible for ${it}, but ${good} hours or more would be better.`
                 : `Little for ${it}, which usually takes ${good} hours or more. Derny will show you what is possible.`}
-        {total >= tight && long > 0 && Math.max(...input.days) < long && ` The long ride would need a day with ${spell(long)}.`}
+        {total >= tight && long > 0 && Math.max(...days) < long && ` The long ride would need a day with ${spell(long)}.`}
       </p>
+      <StrengthPart input={input} tri={isTriathlon(goal)} />
     </Frame>
   );
 }
@@ -296,13 +303,6 @@ function NowStep({ input, goal }: StepProps) {
         onPick={(v) => edit({ ftpKnown: v === 'yes' })}
         hint={input.ftpKnown ? undefined : 'Then the plan starts with a ramp test, so that every ride after it fits you.'}
       />
-      <button class="switch" role="switch" aria-checked={input.strength} onClick={() => edit({ strength: !input.strength })}>
-        <span>
-          <b>Strength training</b>
-          <small class="small soft">One or two short sessions a week, at home or in the gym</small>
-        </span>
-        <i />
-      </button>
       {tri && (
         <details class="more">
           <summary>Add your times for exact paces</summary>
@@ -316,22 +316,6 @@ function NowStep({ input, goal }: StepProps) {
         If you have a heart, kidney or metabolic condition, or get chest pain, dizziness or unusual shortness of breath when you train, see a doctor before you start.
       </p>
     </Frame>
-  );
-}
-
-function Pick<T extends string>({ label, value, options, onPick, hint }: { label: string; value: T; options: [T, string][]; onPick(v: T): void; hint?: string }) {
-  return (
-    <div class="pick">
-      <h3>{label}</h3>
-      <div class="choice" role="group" aria-label={label}>
-        {options.map(([k, l]) => (
-          <button key={k} aria-pressed={value === k} onClick={() => onPick(k)}>
-            {l}
-          </button>
-        ))}
-      </div>
-      {hint && <p class="small soft">{hint}</p>}
-    </div>
   );
 }
 
@@ -387,7 +371,8 @@ function PlanStep({ input, goal }: StepProps) {
   const style = d.style ?? best.style;
   const order = useMemo(() => [best.style, ...STYLES.map((s) => s.id).filter((s) => s !== best.style)], [best]);
   const [options, setOptions] = useState<Partial<Record<StyleId, Option>>>({});
-  // One plan after the other, so that the page is there right away.
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  // First the verdict, then one plan after the other, so that the page is there right away.
   useEffect(() => {
     let live = true;
     const next = (i: number, found: Partial<Record<StyleId, Option>>) => {
@@ -397,10 +382,10 @@ function PlanStep({ input, goal }: StepProps) {
       setOptions(all);
       setTimeout(() => next(i + 1, all), 0);
     };
-    next(0, {});
+    setVerdict(judge(input, best.style, today));
+    setTimeout(() => next(0, {}), 0);
     return () => void (live = false);
   }, [input, today]);
-  const verdict = useMemo(() => judge(input, best.style, today), [input, best, today]);
   const shown = options[style];
   const adjust = d.adjust;
   const start = async () => {
@@ -415,38 +400,14 @@ function PlanStep({ input, goal }: StepProps) {
   const full = weeks?.find((w) => w.start >= shown!.outline.start && w.kind === 'load') ?? weeks?.[0];
   const biggest = weeks && shown ? weeks.reduce((a, b) => (sum(shown, b.start) > sum(shown, a.start) ? b : a)) : undefined;
   return (
-    <Frame step="plan" title={adjust ? 'The rest of your plan' : 'Your plan'} lead={goal.event ? `${input.event ?? goal.name} on ${longDay(input.date)}` : goal.name}>
+    <Frame step="plan" title={adjust ? 'The rest of your plan' : 'Your plan'} lead={goal.event ? `${input.event ?? goal.name} on ${longDay(input.date)}${year(input.date)}` : goal.name}>
       <Lap option={shown} name={styleOf(style).name}>
         <button class="btn btn-ink next-go" disabled={!shown} onClick={() => void start()}>
           {adjust ? 'Use this plan' : 'Start this plan'}
         </button>
       </Lap>
 
-      <div class="setup-verdict">
-        <h2>{verdict.headline}</h2>
-        {verdict.reasons.map((r) => (
-          <p key={r}>{r}</p>
-        ))}
-        {(verdict.later || verdict.instead) && (
-          <>
-            {verdict.later && (
-              <p>
-                From {day(verdict.later.date)} on it would {verdict.later.fit === 'good' ? 'fit' : 'be tight, but possible'}.
-              </p>
-            )}
-            <div class="actions">
-              {verdict.instead && !adjust && (
-                <button class="btn btn-small" onClick={() => edit({ goal: verdict.instead!, event: undefined })}>
-                  Plan {lower(withArticle(verdict.instead))} instead
-                </button>
-              )}
-              <a class="btn btn-small btn-line" href={href(`/plan/setup/${verdict.later ? 'date' : 'time'}`)}>
-                {verdict.later ? 'Change the date' : 'Change the time'}
-              </a>
-            </div>
-          </>
-        )}
-      </div>
+      {verdict && <VerdictPart v={verdict} adjust={adjust} />}
 
       <section class="setup-options">
         <h2>Three ways to get there</h2>
@@ -496,8 +457,36 @@ function PlanStep({ input, goal }: StepProps) {
   );
 }
 
+function VerdictPart({ v, adjust }: { v: Verdict; adjust: boolean }) {
+  return (
+    <div class="setup-verdict">
+      <h2>{v.headline}</h2>
+      {v.reasons.map((r) => (
+        <p key={r}>{r}</p>
+      ))}
+      {v.later && (
+        <p>
+          From {day(v.later.date) + year(v.later.date)} on it would {v.later.fit === 'good' ? 'fit' : 'be tight, but possible'}.
+        </p>
+      )}
+      {(v.later || v.instead) && (
+        <div class="actions">
+          {v.instead && !adjust && (
+            <button class="btn btn-small" onClick={() => edit({ goal: v.instead!, event: undefined })}>
+              Plan {lower(withArticle(v.instead))} instead
+            </button>
+          )}
+          <a class="btn btn-small btn-line" href={href(`/plan/setup/${v.later ? 'date' : 'time'}`)}>
+            {v.later ? 'Change the date' : 'Change the time'}
+          </a>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const inWeek = (o: Option, start: string) => o.sessions.filter((s) => s.date >= start && s.date < addDays(start, 7));
-const sum = (o: Option, start: string) => inWeek(o, start).reduce((a, s) => a + (s.sport === 'race' ? 0 : s.minutes), 0);
+const sum = (o: Option, start: string) => inWeek(o, start).reduce((a, s) => a + (s.sport === 'race' || s.sport === 'strength' ? 0 : s.minutes), 0);
 
 function Lap({ option: o, name, children }: { option: Option | undefined; name: string; children: ComponentChildren }) {
   const [ref, { width }] = useSize<HTMLDivElement>();
@@ -530,11 +519,13 @@ function OptionLap({ option: o, top }: { option: Option; top: number }) {
 
 function WeekPreview({ title, option: o, start }: { title: string; option: Option; start: string }) {
   const list = inWeek(o, start);
+  const gym = list.filter((s) => s.sport === 'strength').length;
   return (
     <section>
       <h2>{title}</h2>
       <p class="soft">
-        From {day(start)}, {hours(sum(o, start) * 60)} in {count(list.filter((s) => s.sport !== 'race').length, 'session')}
+        From {day(start)}, {hours(sum(o, start) * 60)} in {count(list.filter((s) => s.sport !== 'race').length - gym, 'session')}
+        {gym > 0 && `, plus ${gym} for strength`}
       </p>
       <ul class="preview">
         {list.map((s, i) => (

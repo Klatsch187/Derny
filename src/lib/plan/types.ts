@@ -5,6 +5,22 @@ export type GoalId = 'sprint' | 'olympic' | 'half' | 'ironman' | 'longride' | 'f
 export type StyleId = 'steady' | 'polarized' | 'compact';
 export type Phase = 'base' | 'build' | 'peak' | 'taper';
 
+/** What a strength session trains. For riding, only the legs matter. */
+export type Muscles = 'legs' | 'other';
+
+/** The rider's own strength training, see strength.ts. */
+export interface Strength {
+  /** Sessions a week that tire the legs, and sessions for all other muscles. */
+  legs: number;
+  other: number;
+  /** Minutes one of them takes. They come on top of the time in `days`. */
+  minutes: number;
+  /** Whether a ride, run or swim on the same day is fine. */
+  sameDay: boolean;
+  /** Monday to Sunday, if the days are always the same. Then these count, not the two numbers. */
+  fixed?: (Muscles | null)[];
+}
+
 /** What a rider tells Derny before it makes a plan. */
 export interface PlanInput {
   goal: GoalId;
@@ -14,7 +30,7 @@ export interface PlanInput {
   event?: string;
   /** Length of a long ride event in km. */
   km?: number;
-  /** Minutes free for training, Monday to Sunday. */
+  /** Minutes free for riding, running and swimming, Monday to Sunday. */
   days: number[];
   /** Hours trained per week lately, all sports together. */
   hours: number;
@@ -26,7 +42,8 @@ export interface PlanInput {
   /** Whether this distance was done before. */
   before: 'never' | 'once' | 'often';
   running: 'yes' | 'easy' | 'no';
-  strength: boolean;
+  /** Before version 1.3 this was a yes or a no. */
+  strength: Strength | boolean;
   /** Seconds for 10 km on foot and for 400 m in the water, for pace targets. */
   run10k?: number;
   swim400?: number;
@@ -51,6 +68,9 @@ export type Role =
   | 'swim-1'
   | 'swim-2'
   | 'swim-3'
+  | `legs-${number}`
+  | `upper-${number}`
+  /** Before version 1.3. */
   | 'strength-1'
   | 'strength-2'
   | 'race';
@@ -124,6 +144,8 @@ export interface Activity {
   minutes: number;
   effort: number;
   load: number;
+  /** Strength only. */
+  muscles?: Muscles;
   sessionId?: string;
   updatedAt: number;
   deleted?: boolean;

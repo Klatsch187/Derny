@@ -199,14 +199,14 @@ function ThisWeek() {
     const key = addDays(monday, i);
     const done = [
       ...realRides.value.filter((r) => dayKey(new Date(r.startedAt)) === key).map((r) => ({ load: r.summary.load, seconds: r.summary.seconds, zone: r.summary.zone })),
-      ...activities.value.filter((a) => a.date === key).map((a) => ({ load: a.load, seconds: a.minutes * 60, zone: zoneFrom(a.effort) })),
+      ...activities.value.filter((a) => a.date === key && a.load > 0).map((a) => ({ load: a.load, seconds: a.sport === 'strength' ? 0 : a.minutes * 60, zone: zoneFrom(a.effort) })),
     ].sort((x, y) => y.load - x.load);
     const todo = asked.filter((s) => s.date === key).sort((x, y) => y.load - x.load);
     return { key, letter, name: NAMES[i]!, load: done.reduce((n, x) => n + x.load, 0), seconds: done.reduce((n, x) => n + x.seconds, 0), zone: done[0]?.zone ?? 0, plan: todo.reduce((n, s) => n + s.load, 0), planZone: todo[0]?.zone ?? 0 };
   });
   const load = days.reduce((a, d) => a + d.load, 0);
   const seconds = days.reduce((a, d) => a + d.seconds, 0);
-  const aim = asked.reduce((a, s) => a + s.minutes * 60, 0);
+  const aim = asked.reduce((a, s) => a + (s.sport === 'strength' ? 0 : s.minutes * 60), 0);
   const top = Math.max(100, ...days.map((d) => Math.max(d.load, d.plan)));
   const tall = (v: number) => `${Math.max(v ? 8 : 0, (v / top) * 64)}px`;
   const f = form.value.at(-1);
@@ -217,7 +217,7 @@ function ThisWeek() {
       <h2>This week</h2>
       <ol class="week">
         {days.map((d) => (
-          <li key={d.key} data-today={d.key === today ? '' : undefined} aria-label={`${d.name}: ${d.load ? `load ${d.load}, ${minutes(d.seconds)}` : 'nothing done'}${d.plan ? `, planned load ${d.plan}` : ''}`}>
+          <li key={d.key} data-today={d.key === today ? '' : undefined} aria-label={`${d.name}: ${d.load ? `load ${d.load}${d.seconds ? `, ${minutes(d.seconds)}` : ''}` : 'nothing done'}${d.plan ? `, planned load ${d.plan}` : ''}`}>
             <span class="week-load num">{d.load || ''}</span>
             <span class="week-bars" style={{ height: tall(Math.max(d.load, d.plan)) }}>
               {d.plan > 0 && <i class="week-plan" style={{ height: tall(d.plan), background: `var(--z${d.planZone})` }} />}
