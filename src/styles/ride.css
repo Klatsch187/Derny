@@ -290,6 +290,9 @@
   max-width: 440px;
   text-align: left;
 }
+.sheet .devices {
+  max-width: none;
+}
 .device {
   display: flex;
   flex-wrap: wrap;
