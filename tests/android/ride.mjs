@@ -241,18 +241,18 @@ await step('saves the ride, and frees the devices when the app is closed', async
   shell(`am start -W -n ${APP}/.MainActivity`);
 });
 
-await step('asks how hard it was, and shows the fitness and the races', async () => {
-  await page.getByRole('heading', { name: 'How hard was it?' }).waitFor();
-  await page.locator('.taught').getByRole('button', { name: '4, moderate' }).click();
-  await page.getByRole('heading', { name: 'What this ride tells' }).waitFor();
-  shot('taught');
+await step('shows the fitness and the races', async () => {
+  // A ride of a few minutes says too little to ask about, but it can be rated further down.
+  await page.locator('.feel').getByRole('button', { name: '4, moderate' }).click();
+  await page.getByText('4 of 10: moderate').waitFor();
+  assert.equal(await page.locator('.taught').count(), 0);
   const ride = await page.evaluate(() => location.hash);
   await page.evaluate(() => (location.hash = '/fitness'));
   await page.locator('.hold').waitFor();
   await sleep(600);
   await fits();
   shot('fitness');
-  await page.locator('.season-hit').nth(2).tap();
+  await page.locator('.season-hit').nth(2).click();
   await page.getByText('for 5 minutes').waitFor();
   await page.evaluate(() => (location.hash = '/fitness/races'));
   await button('Half Ironman').click();
