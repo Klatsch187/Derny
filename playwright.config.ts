@@ -15,7 +15,12 @@ export default defineConfig({
   use: {
     ...devices['Pixel 7'],
     baseURL: 'http://localhost:4173',
-    ...(executablePath ? { launchOptions: { executablePath } } : { channel: 'chrome' }),
+    ...(executablePath ? {} : { channel: 'chrome' }),
+    launchOptions: {
+      ...(executablePath ? { executablePath } : {}),
+      // The tests bring a Strava of their own, and the real one shouldn't notice them.
+      args: ['--host-resolver-rules=MAP *.strava.com ~NOTFOUND'],
+    },
   },
   webServer: { command: 'npm run build && npm run preview', url: 'http://localhost:4173', reuseExistingServer: !process.env.CI, timeout: 120_000 },
 });
