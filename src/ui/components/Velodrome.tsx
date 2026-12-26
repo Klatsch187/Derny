@@ -27,6 +27,8 @@ export interface TrailPoint {
   percent: number;
 }
 
+export type Tone = 'dark' | 'light';
+
 interface Props {
   segments: Segment[];
   ftp: number;
@@ -42,6 +44,8 @@ interface Props {
   trail?: TrailPoint[];
   /** The zone the infield is painted in; null for a quiet, unpainted one. */
   zone: number | null;
+  /** Takes the colour out of the infield: dark or light instead. */
+  tone?: Tone | undefined;
   /** Animate colour changes from the rider's position. */
   flood?: boolean;
   /** Leave out the FTP line, for laps that aren't about power. */
@@ -50,7 +54,7 @@ interface Props {
   children?: ComponentChildren;
 }
 
-export function Velodrome({ segments, ftp, width, height: h, band, margin = 8, at = null, now = null, trail, zone, flood = false, plain = false, class: cls, children }: Props) {
+export function Velodrome({ segments, ftp, width, height: h, band, margin = 8, at = null, now = null, trail, zone, tone, flood = false, plain = false, class: cls, children }: Props) {
   const inset = margin + band;
   const track = useMemo(() => makeTrack(width, h, inset), [width, h, inset]);
   const drawn = useMemo(() => blocks(track, segments, ftp, band, 3), [track, segments, ftp, band]);
@@ -72,33 +76,34 @@ export function Velodrome({ segments, ftp, width, height: h, band, margin = 8, a
         {trail && trail.length > 1 && <path class="velo-trail" d={linePath(track, trail.map((p) => ({ u: p.u, out: height(p.percent, band) })))} />}
         {rider && <circle cx={rider[0]} cy={rider[1]} r={Math.max(6, band * 0.22)} fill="var(--chalk)" stroke="var(--asphalt)" stroke-width="3.5" />}
       </svg>
-      <Infield inset={inset + 5} zone={zone} flood={flood} rider={rider} width={width} height={h}>
+      <Infield inset={inset + 5} zone={zone} tone={tone} flood={flood} rider={rider} width={width} height={h}>
         {children}
       </Infield>
     </div>
   );
 }
 
-export const paint = (zone: number | null) => (zone === null ? 'var(--bank)' : `var(--z${zone})`);
+export const paint = (zone: number | null, tone?: Tone) => (tone === 'dark' ? 'var(--ink)' : tone === 'light' ? 'var(--chalk)' : zone === null ? 'var(--bank)' : `var(--z${zone})`);
 
-export function Infield(p: { inset: number; zone: number | null; flood: boolean; rider: readonly [number, number] | null; width: number; height: number; children?: ComponentChildren }) {
+export function Infield(p: { inset: number; zone: number | null; tone?: Tone | undefined; flood: boolean; rider: readonly [number, number] | null; width: number; height: number; children?: ComponentChildren }) {
   // Remember the previous colour so the new one can wash over it.
-  const colours = useRef({ from: p.zone, to: p.zone, n: 0, x: '50%', y: '100%' });
+  const now = paint(p.zone, p.tone);
+  const colours = useRef({ from: now, to: now, n: 0, x: '50%', y: '100%' });
   const c = colours.current;
-  if (c.to !== p.zone) {
+  if (c.to !== now) {
     colours.current = {
       from: c.to,
-      to: p.zone,
+      to: now,
       n: c.n + 1,
       x: p.rider ? `${p.rider[0] - p.inset}px` : '50%',
       y: p.rider ? `${p.rider[1] - p.inset}px` : '100%',
     };
   }
   const k = colours.current;
-  const dim = p.zone === null || p.zone === 0;
+  const dim = p.tone ? p.tone === 'dark' : p.zone === null || p.zone === 0;
   return (
-    <div class="infield" data-dim={dim ? '' : undefined} style={{ inset: `${p.inset}px`, '--fill': paint(p.flood ? k.from : p.zone) }}>
-      {p.flood && <div key={k.n} class="infield-flood" style={{ '--flood': paint(k.to), '--x': k.x, '--y': k.y }} />}
+    <div class="infield" data-dim={dim ? '' : undefined} style={{ inset: `${p.inset}px`, '--fill': p.flood ? k.from : now }}>
+      {p.flood && <div key={k.n} class="infield-flood" style={{ '--flood': k.to, '--x': k.x, '--y': k.y }} />}
       {p.children}
     </div>
   );

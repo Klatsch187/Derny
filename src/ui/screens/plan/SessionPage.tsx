@@ -206,7 +206,7 @@ function RidePlan({ text, ftp }: { text: string; ftp: number }) {
       </section>
       <section>
         <h2>Step by step</h2>
-        <Steps lines={program!.lines.flatMap((l) => (l.kind === 'seq' ? [l.items] : []))} segments={segments} ftp={ftp} />
+        <Steps lines={program!.lines.flatMap((l) => (l.kind === 'seq' ? [l.items] : []))} segments={segments} ftp={ftp} ours />
       </section>
       <section>
         <h2>Time in zones</h2>

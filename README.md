@@ -10,7 +10,7 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 
 **[Download for Android](https://github.com/Klatsch187/Derny/releases/latest/download/Derny.apk)** or **[open it in the browser](https://klatsch187.github.io/Derny/)**
 
-**Status:** tested with a simulated KICKR, also on emulators with Android 15, 16 and 17 over Android's own Bluetooth. Not yet with a real KICKR or a real COROS watch.
+**Status:** ridden with a real KICKR CORE 2 and a real COROS watch since December 2026. Every version is tested with simulated ones, in the browser and on an Android emulator over Android's own Bluetooth.
 
 ## What it does
 
@@ -18,7 +18,7 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 - Plans around your strength training, so that hard rides stay away from tired legs
 - Controls the trainer's resistance (ERG mode) from workouts you write in a few lines of text
 - Imports `.zwo`, `.erg` and `.mrc` files, exports `.zwo`
-- Shows time, power, target, cadence and heart rate large enough to read from the saddle
+- Puts your cadence in the middle, because the trainer holds the watts: too slow and the screen goes dark, too fast and it goes white ([more](#the-ride-screen))
 - Takes your heart rate from a strap or a [COROS watch](#with-a-coros-watch)
 - Waits for your first pedal stroke, pauses when you stop, eases back in when you go on
 - Reconnects by itself, and picks up a ride after a crash or an empty battery
@@ -78,6 +78,16 @@ The screen stays on by itself. In the Android app you can switch to other apps d
 On a laptop you can put the numbers in a small window too, and use the keyboard: space pauses, left and right change the step, up and down the intensity.
 
 There is a demo trainer on the start screen if you want to look around without a bike.
+
+### The ride screen
+
+While the trainer holds the watts, your legs only decide how fast they turn: slower means pushing harder, faster means pushing less. So the cadence is the big number, with the range for this step below it. The colour of the infield says how hard the step is. When you are too slow it goes dark, when you are too fast it goes white.
+
+<img src="docs/cadence.png" width="640" alt="The same step three times: 91 rpm in orange, 74 rpm with a dark infield and the word Faster, 108 rpm with a white infield and the word Slower">
+
+The range sits around the cadence you usually ride, which Derny learns from your rides. A workout you write yourself can ask for another one (`@95`). If your legs are about to stall, the trainer lets go for a moment, except in a test.
+
+Switch off "Trainer holds the target" and the watts move into the middle, because then they are up to you. The light for the cadence can be switched off in the settings.
 
 ### With a COROS watch
 

@@ -8,11 +8,12 @@ import { closeSession, type RideSession } from '../../lib/ride/session';
 import { demo, heartRate, strap, trainer, trainerReady } from '../../lib/store/devices';
 import { prefs, profile } from '../../lib/store/state';
 import { planStats, segmentName, segmentZone, targetWatts } from '../../lib/workout/plan';
-import type { Segment } from '../../lib/workout/types';
+import type { Range, Segment } from '../../lib/workout/types';
+import type { Pace } from '../../lib/ride/cadence';
 import { Devices, startDemo } from '../components/Devices';
 import { Name } from '../components/Name';
 import { Sheet } from '../components/Sheet';
-import { Velodrome } from '../components/Velodrome';
+import { paint, Velodrome, type Tone } from '../components/Velodrome';
 import { clock, minutes } from '../format';
 import { useKeys, useSize } from '../hooks';
 import { IconBack, IconClose, IconMinus, IconPause, IconPlay, IconPlus, IconPopOut, IconSkip, IconSound } from '../icons';
@@ -29,6 +30,9 @@ const at = (s: Segment, ftp: number, bias: number): string => {
   const w = (x: number) => Math.round((x * bias) / 100);
   return a === b ? `at ${w(a)} W` : `${w(a)} to ${w(b)} W`;
 };
+
+/** Colour says how hard the step is. Too slow and it goes out, too fast and it burns white. */
+const toneOf = (pace: Pace): Tone | undefined => (!prefs.value.cadenceLight || pace === 'right' ? undefined : pace === 'slow' ? 'dark' : 'light');
 
 export function RideScreen({ session: s }: { session: RideSession }) {
   const e = s.engine;
@@ -144,6 +148,7 @@ export function RideScreen({ session: s }: { session: RideSession }) {
           now={watts === null ? 0 : (watts / s.ftp) * 100}
           trail={trail}
           zone={zone}
+          tone={phase === 'running' ? toneOf(s.pace.value) : undefined}
           flood
         >
           {phase === 'ready' && <Ready s={s} />}
@@ -151,6 +156,7 @@ export function RideScreen({ session: s }: { session: RideSession }) {
             <div class="call">
               <p class="call-big num">Start pedalling</p>
               <p>The clock starts with your first turn.</p>
+              {s.aim.value && <p>The trainer holds the watts, you hold the cadence.{prefs.value.cadenceLight && ' Too slow and the colour goes dark, too fast and it goes white.'}</p>}
             </div>
           )}
           {phase === 'running' && <Now s={s} />}
@@ -268,11 +274,10 @@ function Now({ s }: { s: RideSession }) {
   const e = s.engine;
   const seg = e.segment.value;
   const target = e.target.value;
-  const following = e.erg.value && target !== null;
   const next = s.segments[(seg?.index ?? 0) + 1];
   const left = seg ? seg.end - e.position.value : e.ridden.value;
   const hr = heartRate.value;
-  const cadence = seg?.cadence;
+  const aim = s.aim.value;
   return (
     <div class="now">
       <p class="now-step">
@@ -293,32 +298,92 @@ function Now({ s }: { s: RideSession }) {
       <p class="now-time num tnum" role="timer" aria-label="Time left in this step">
         {seg ? clock(Math.ceil(left - 0.05)) : `+${clock(e.position.value - e.total)}`}
       </p>
-      <div class="now-power">
-        <p class="now-big num tnum">
-          {s.power.value ?? '–'}
-          <small>W</small>
-        </p>
-        {following ? <Needle power={s.power.value} target={target} /> : <p class="now-target">{e.grade.value.toFixed(1)}% grade</p>}
-        {following && (
-          <p class="now-target">
-            target <b class="num tnum">{Math.round(target)}</b>
-          </p>
-        )}
-      </div>
+      {aim ? <Legs s={s} aim={aim} /> : <Power s={s} target={target} />}
       <div class="now-body">
-        <p>
-          <span class="now-mid num tnum">{s.cadence.value ?? '–'}</span>
-          <small>{cadence ? `rpm, aim for ${cadence.from === cadence.to ? cadence.from : `${cadence.from} to ${cadence.to}`}` : 'rpm'}</small>
-        </p>
         <p>
           <span class="now-mid num tnum">{hr ?? '–'}</span>
           <small>{hr ? `bpm, zone ${heartZone(hr, profile.value.maxHr)}` : strap.value.silent.value ? (strap.value.watch.value ? 'open Broadcast HR' : 'no skin contact') : 'bpm'}</small>
         </p>
+        {aim ? (
+          <p>
+            <span class="now-mid num tnum">{s.power.value ?? '–'}</span>
+            <small>W, target {Math.round(target!)}</small>
+          </p>
+        ) : (
+          <p>
+            <span class="now-mid num tnum">{s.cadence.value ?? '–'}</span>
+            <small>rpm</small>
+          </p>
+        )}
       </div>
       <p class="now-next">
         {next ? `Then ${span(next.duration)} ${at(next, s.ftp, e.bias.value)}` : seg ? 'Last step' : 'Keep spinning, or end the ride'}
       </p>
     </div>
+  );
+}
+
+/** The trainer holds the watts, so what is left to do is to keep the legs turning at the right speed. */
+function Legs({ s, aim }: { s: RideSession; aim: Range }) {
+  const rpm = s.cadence.value;
+  const pace = s.pace.value;
+  return (
+    <div class="now-main" data-pace={pace}>
+      <p class="now-big num tnum">
+        <span class="sr">Cadence </span>
+        {rpm ?? '–'}
+      </p>
+      <Gauge rpm={rpm} aim={aim} />
+      <p class="now-target" role="status">
+        {s.engine.easing.value ? (
+          <b>Lighter for a moment, spin up</b>
+        ) : pace === 'slow' ? (
+          <>
+            <Arrow /> <b>Faster</b>, at least {aim.from}
+          </>
+        ) : pace === 'fast' ? (
+          <>
+            <Arrow down /> <b>Slower</b>, at most {aim.to}
+          </>
+        ) : (
+          `hold ${aim.from} to ${aim.to} rpm`
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** Without a trainer that holds them, the watts are what the legs have to keep an eye on. */
+function Power({ s, target }: { s: RideSession; target: number | null }) {
+  return (
+    <div class="now-main">
+      <p class="now-big num tnum">
+        <span class="sr">Power </span>
+        {s.power.value ?? '–'}
+      </p>
+      {target !== null && <Needle power={s.power.value} target={target} />}
+      <p class="now-target">{target === null ? `watts at ${s.engine.grade.value.toFixed(1)}% grade` : `watts, target ${Math.round(target)}`}</p>
+    </div>
+  );
+}
+
+const Arrow = ({ down = false }: { down?: boolean }) => (
+  <svg class="now-arrow" viewBox="0 0 12 11" aria-hidden="true">
+    <path d={down ? 'M1 1h10L6 10z' : 'M1 10h10L6 1z'} fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+  </svg>
+);
+
+/** Turns per minute that the scale shows beyond each end of the range. */
+const BEYOND = 24;
+
+/** The range on a scale, with a dot for the legs. */
+function Gauge({ rpm, aim }: { rpm: number | null; aim: Range }) {
+  const place = (x: number) => Math.min(100, Math.max(0, ((x - aim.from + BEYOND) / (aim.to - aim.from + 2 * BEYOND)) * 100));
+  return (
+    <span class="gauge" aria-hidden="true">
+      <u style={{ left: `${place(aim.from)}%`, right: `${100 - place(aim.to)}%` }} />
+      {rpm !== null && <i style={{ left: `${place(rpm)}%` }} />}
+    </span>
   );
 }
 
@@ -431,16 +496,26 @@ function Mini({ s }: { s: RideSession }) {
   const seg = e.segment.value;
   const target = e.target.value;
   const paused = e.phase.value !== 'running';
-  const zone = target === null ? 0 : powerZone(target, s.ftp);
+  const zone = paused ? null : target === null ? 0 : powerZone(target, s.ftp);
+  const pace = s.pace.value;
+  const tone = paused ? undefined : toneOf(pace);
+  const aim = s.aim.value;
   return (
-    <div class="pip" style={{ background: paused ? 'var(--bank)' : `var(--z${zone})`, color: paused || !zone ? 'var(--chalk)' : 'var(--ink)' }}>
+    <div class="pip" style={{ background: paint(zone, tone), color: tone === 'dark' || (!tone && !zone) ? 'var(--chalk)' : 'var(--ink)' }}>
       <p class="pip-time num tnum">{seg ? clock(Math.ceil(seg.end - e.position.value)) : clock(e.ridden.value)}</p>
-      <p class="pip-power num tnum">
-        {s.power.value ?? '–'}
-        {target !== null && <small> of {Math.round(target)} W</small>}
-      </p>
+      {aim ? (
+        <p class="pip-lead num tnum">
+          {s.cadence.value ?? '–'}
+          <small> rpm, {pace === 'slow' ? 'faster' : pace === 'fast' ? 'slower' : `${aim.from} to ${aim.to}`}</small>
+        </p>
+      ) : (
+        <p class="pip-lead num tnum">
+          {s.power.value ?? '–'}
+          <small>{target === null ? ' W' : ` of ${Math.round(target)} W`}</small>
+        </p>
+      )}
       <p class="pip-more tnum">
-        {s.cadence.value ?? '–'} rpm, {heartRate.value ?? '–'} bpm
+        {aim ? `${s.power.value ?? '–'} W` : `${s.cadence.value ?? '–'} rpm`}, {heartRate.value ?? '–'} bpm
       </p>
     </div>
   );

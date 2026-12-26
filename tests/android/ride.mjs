@@ -147,7 +147,7 @@ await step('rides: the KICKR holds each target', async () => {
   await kickr('heart?bpm=128');
   await kickr('legs?rpm=88');
   await until('100 W', async () => (await kickr()).load.watts === 100);
-  await until('power on screen', async () => /^(9\d|10\d)W$/.test((await page.locator('.now-big').textContent()).trim()));
+  await until('power on screen', async () => /(?<!\d)(9\d|10\d)W/.test(await page.locator('.now-body').textContent()));
   await until('heart rate on screen', async () => (await page.locator('.now-body').textContent()).includes('128bpm'));
   shot('riding');
   await until('200 W', async () => (await kickr()).load.watts === 200, 50);
@@ -219,7 +219,7 @@ await step('gets both back after Bluetooth was switched off', async () => {
     return connected === 1 && strap === 1;
   }, 90);
   await page.getByRole('alert').waitFor({ state: 'hidden' });
-  await until('power on screen', async () => /\dW$/.test((await page.locator('.now-big').textContent()).trim()));
+  await until('power on screen', async () => /\dW/.test(await page.locator('.now-body').textContent()));
 });
 
 const free = async () => {

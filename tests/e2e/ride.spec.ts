@@ -27,15 +27,17 @@ test('rides a custom workout on the KICKR from start to file export', async ({ a
   });
   await seconds(page, 30);
   await expect(page.locator('.now-step')).toContainText('Recovery');
-  await expect(page.locator('.now-big')).toHaveText('100W');
-  await expect(page.locator('.now-body')).toContainText('92rpm');
+  // The trainer holds the watts, so the cadence is what counts.
+  await expect(page.locator('.now-big')).toHaveText('Cadence 92');
+  await expect(page.locator('.now-main')).toContainText('hold 74 to 102 rpm');
+  await expect(page.locator('.now-body')).toContainText('100W, target 100');
   await expect(page.locator('.now-body')).toContainText('120bpm, zone 2');
   await expect(page.locator('.now-next')).toHaveText('Then 1 min at 200 W');
 
   await seconds(page, 36);
   expect((await targets(page)).at(-1)).toBe(200);
   await expect(page.locator('.now-step')).toHaveText('Go');
-  await expect(page.locator('.now-body')).toContainText('aim for 95');
+  await expect(page.locator('.now-main')).toContainText('hold 90 to 100 rpm');
   await seconds(page, 25);
   await expect(page.locator('.now-step')).toHaveText('Threshold1 of 2');
 
@@ -115,7 +117,68 @@ test('gets the trainer back after a dropout and sends the current target again',
   expect(await page.evaluate(() => window.fake.kickr.log.map((l) => l.bytes[0]).slice(0, 3))).toEqual([0, 7, 5]);
   await seconds(page, 8);
   expect((await targets(page)).at(-1)).toBe(180);
-  await expect(page.locator('.now-big')).toHaveText('180W');
+  await expect(page.locator('.now-body')).toContainText('180W, target 180');
+});
+
+test('shows when the legs are too slow or too fast, and lets go before they stall', async ({ app: page }) => {
+  await writeWorkout(page, 'Steady', '20m 90% @90');
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByText('you hold the cadence')).toBeVisible();
+  const field = page.locator('.ride .infield');
+  const colour = () => field.locator('.infield-flood').evaluate((e) => getComputedStyle(e).getPropertyValue('--flood').trim());
+  await page.evaluate(() => window.fake.pedal(91));
+  await seconds(page, 20);
+  await expect(page.locator('.now-main')).toContainText('hold 85 to 95 rpm');
+  expect(await colour()).toBe('#f3de24');
+
+  await page.evaluate(() => window.fake.pedal(78));
+  await seconds(page, 2);
+  await expect(page.locator('.now-main')).toContainText('hold 85 to 95 rpm'); // not at every wobble
+  await seconds(page, 6);
+  await expect(page.locator('.now-main')).toContainText('Faster, at least 85');
+  expect(await colour()).toBe('#10171a');
+
+  await page.evaluate(() => window.fake.pedal(102));
+  await seconds(page, 10);
+  await expect(page.locator('.now-main')).toContainText('Slower, at most 95');
+  expect(await colour()).toBe('#eff3f1');
+
+  await page.evaluate(() => window.fake.pedal(90));
+  await seconds(page, 5);
+  await expect(page.locator('.now-main')).toContainText('hold 85 to 95 rpm');
+  expect(await colour()).toBe('#f3de24');
+
+  // About to stall: the trainer lets go, and builds up again once the legs turn.
+  await page.evaluate(() => window.fake.pedal(42));
+  await seconds(page, 6);
+  await expect(page.locator('.now-main')).toContainText('Lighter for a moment');
+  expect((await targets(page)).at(-1)).toBe(81);
+  await page.evaluate(() => window.fake.pedal(90));
+  await seconds(page, 12);
+  expect((await targets(page)).at(-1)).toBe(180);
+  await expect(page.locator('.now-main')).toContainText('hold 85 to 95 rpm');
+
+  // With the resistance in the rider's own hands, the watts are the thing to watch.
+  await page.getByRole('switch').click();
+  await seconds(page, 5);
+  await expect(page.locator('.now-big')).toContainText('Power');
+  await expect(page.locator('.now-main')).toContainText('target 180');
+  await expect(page.locator('.now-body')).toContainText('90rpm');
+});
+
+test('keeps its colour if the rider wants no light for the cadence', async ({ app: page }) => {
+  await page.goto('/#/settings');
+  await page.getByRole('switch', { name: 'Show my cadence as light' }).click();
+  await writeWorkout(page, 'Steady', '20m 90% @90');
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal(70));
+  await seconds(page, 20);
+  await expect(page.locator('.now-main')).toContainText('Faster, at least 85');
+  expect(await page.locator('.ride .infield-flood').evaluate((e) => getComputedStyle(e).getPropertyValue('--flood').trim())).toBe('#f3de24');
 });
 
 test('reconnects when the data goes quiet although the link looks fine', async ({ app: page }) => {
@@ -242,7 +305,7 @@ test('takes cadence from the crank data when the trainer leaves it out', async (
   await page.evaluate(() => window.fake.pedal(80));
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await seconds(page, 12);
-  await expect(page.locator('.now-body')).toContainText('80rpm');
+  await expect(page.locator('.now-main')).toContainText('80');
 });
 
 test('explains why it cannot connect, and cancelling the picker is fine', async ({ app: page }) => {

@@ -56,7 +56,7 @@
   justify-items: center;
   align-content: center;
   text-align: center;
-  gap: 2cqh;
+  gap: 2.7cqh;
   padding: 5cqh 8cqw;
 }
 .now-step {
@@ -70,45 +70,66 @@
   min-height: 1.2em;
 }
 .now-time {
-  font-size: min(38cqw, 24cqh);
-  font-weight: 800;
-  font-stretch: 88%;
-  letter-spacing: -0.035em;
+  font-size: min(27cqw, 14.5cqh);
+  font-stretch: 92%;
+  letter-spacing: -0.03em;
   line-height: 0.86;
 }
-.now-power {
+/* What the legs are in charge of. The biggest number on the screen. */
+.now-main {
   display: grid;
   justify-items: center;
-  gap: 1.9cqh;
+  gap: 2.4cqh;
   width: 100%;
 }
 .now-big {
-  font-size: min(25cqw, 15.5cqh);
-  font-stretch: 96%;
-  letter-spacing: -0.03em;
+  font-size: min(44cqw, 26cqh);
+  font-weight: 800;
+  font-stretch: 92%;
+  letter-spacing: -0.035em;
+  line-height: 0.82;
 }
-.now-big small,
 .now-mid + small {
   font: 500 clamp(13px, min(4.4cqw, 2.6cqh), 21px) / 1.2 var(--text);
   letter-spacing: 0;
 }
-.now-big small {
-  margin-left: 0.25em;
-}
 .now-target {
-  font-size: clamp(15px, min(6cqw, 3.5cqh), 26px);
+  font-size: clamp(16px, min(6.2cqw, 3.7cqh), 28px);
   line-height: 1.1;
 }
-.now-target b {
-  font-size: 1.18em;
+.now-arrow {
+  display: inline-block;
+  height: 0.72em;
+  margin-right: 0.1em;
 }
+.gauge,
 .needle {
   position: relative;
   display: block;
-  width: min(66cqw, 420px);
-  height: max(3px, 0.6cqh);
+  width: min(72cqw, 460px);
+  height: max(4px, 0.7cqh);
   border-radius: 9px;
   background: rgb(16 23 26 / 0.26);
+}
+.gauge u {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  height: max(22px, 4.2cqh);
+  border-radius: 99px;
+  background: var(--ink);
+}
+.gauge i,
+.needle i {
+  position: absolute;
+  top: 50%;
+  translate: -50% -50%;
+  width: max(14px, 2.7cqh);
+  aspect-ratio: 1;
+  border-radius: 99px;
+  background: var(--chalk);
+  box-shadow: 0 0 0 3px var(--ink);
+  transition: left 0.6s ease-out;
 }
 .needle::before {
   content: '';
@@ -121,23 +142,21 @@
   border-radius: 9px;
   background: var(--ink);
 }
-.needle i {
-  position: absolute;
-  top: 50%;
-  translate: -50% -50%;
-  width: max(14px, 2.7cqh);
-  aspect-ratio: 1;
-  border-radius: 99px;
+.infield[data-dim] :is(.gauge, .needle) {
+  background: rgb(239 243 241 / 0.25);
+}
+.infield[data-dim] .gauge u {
+  background: rgb(239 243 241 / 0.4);
+}
+.infield[data-dim] .needle::before {
   background: var(--chalk);
-  box-shadow: 0 0 0 3px var(--ink);
-  transition: left 0.6s ease-out;
 }
 .now-body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   width: 100%;
   max-width: 460px;
-  margin-top: 1cqh;
+  margin-top: 0.8cqh;
 }
 .now-body p {
   display: grid;
@@ -146,7 +165,7 @@
   gap: 0.5cqh;
 }
 .now-mid {
-  font-size: min(16cqw, 10cqh);
+  font-size: min(16cqw, 9cqh);
   font-stretch: 96%;
 }
 .now-next {
@@ -154,20 +173,14 @@
   line-height: 1.25;
   max-width: 74%;
 }
-.infield[data-dim] .needle {
-  background: rgb(239 243 241 / 0.25);
-}
-.infield[data-dim] .needle::before {
-  background: var(--chalk);
-}
 
-/* A wide infield puts power on one side and the body on the other, with the clock between them. */
+/* A wide infield has the legs in the middle, the clock on one side and the body on the other. */
 @container (min-aspect-ratio: 7 / 5) {
   .now {
-    grid-template-columns: 1fr auto 1fr;
-    grid-template-areas: 'step step step' 'power time body' 'next next next';
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: 'step step step' 'time main body' 'next next next';
     align-items: center;
-    gap: 3cqh 4cqw;
+    gap: 3.4cqh 5cqw;
     padding: 6cqh 8cqw;
   }
   .now-step {
@@ -176,24 +189,36 @@
   }
   .now-time {
     grid-area: time;
-    font-size: min(46cqh, 21cqw);
+    font-size: min(25cqh, 11.5cqw);
   }
-  .now-power {
-    grid-area: power;
-    gap: 3cqh;
+  .now-main {
+    grid-area: main;
+    gap: 4.6cqh;
+    width: min(34cqw, 420px); /* the same in every state, so that nothing jumps */
+  }
+  .now-main .now-target {
+    width: max-content;
   }
   .now-big {
-    font-size: min(24cqh, 11cqw);
+    font-size: min(46cqh, 19cqw);
   }
-  .now-big small,
   .now-mid + small {
     font-size: clamp(13px, 5.2cqh, 21px);
   }
   .now-target {
-    font-size: clamp(14px, 6.2cqh, 26px);
+    font-size: clamp(15px, 6.8cqh, 28px);
   }
+  .gauge,
   .needle {
-    width: min(20cqw, 260px);
+    width: min(30cqw, 380px);
+    height: max(4px, 1.2cqh);
+  }
+  .gauge u {
+    height: max(20px, 7.4cqh);
+  }
+  .gauge i,
+  .needle i {
+    width: max(13px, 4.6cqh);
   }
   .now-body {
     grid-area: body;
@@ -657,10 +682,10 @@
   letter-spacing: -0.03em;
   line-height: 0.9;
 }
-.pip-power {
+.pip-lead {
   font-size: min(13vw, 20vh);
 }
-.pip-power small {
+.pip-lead small {
   font: 500 0.55em var(--text);
 }
 .pip-more {

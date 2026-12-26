@@ -5,7 +5,9 @@ import { host } from '../../lib/host';
 import { dayKey } from '../../lib/metrics/form';
 import { POWER_ZONES } from '../../lib/metrics/zones';
 import { APK, newVersion, phoneBrowser, REPO, VERSION } from '../../lib/release';
-import { deleteRide, makeBackup, prefs, profile, readBackup, rides, savePrefs, saveProfile } from '../../lib/store/state';
+import { usualCadence } from '../../lib/ride/cadence';
+import { ownCadence } from '../../lib/ride/session';
+import { deleteRide, makeBackup, prefs, profile, readBackup, realRides, rides, savePrefs, saveProfile } from '../../lib/store/state';
 import { newRepoUrl, tokenUrl } from '../../lib/sync/github';
 import { config, connectRepo, disconnectRepo, lastSync, syncError, syncing, syncNow } from '../../lib/sync/auto';
 import { NumberField } from '../components/NumbersSheet';
@@ -29,7 +31,9 @@ export function Settings() {
           <NumberField key={`w${p.weight}`} label="Weight" unit="kg" value={p.weight} min={30} max={200} step={0.1} onChange={num('weight')} />
           <NumberField label="Maximum heart rate" unit="bpm" value={p.maxHr} min={120} max={230} onChange={num('maxHr')} />
           <NumberField key={`r${p.restingHr}`} label="Resting heart rate" unit="bpm" value={p.restingHr} min={30} max={110} onChange={num('restingHr')} />
+          <NumberField label="Comfortable cadence" unit="rpm" value={p.cadence} min={60} max={110} placeholder={String(ownCadence())} onChange={(v) => v !== profile.value.cadence && void saveProfile({ cadence: v })} />
         </div>
+        {p.cadence === undefined && <p class="small soft">{usualCadence(realRides.value) ? `Your rides say ${ownCadence()} rpm is your cadence. Fill it in only if you want something else.` : `Derny starts with ${ownCadence()} rpm and learns your cadence from your rides.`}</p>}
         <ul class="zone-list">
           {POWER_ZONES.map((z) => (
             <li key={z.n}>
@@ -46,6 +50,7 @@ export function Settings() {
         <Toggle k="sound" title="Beeps" text="Count down the last three seconds of every step" />
         <Toggle k="voice" title="Spoken steps" text="Say what comes next, like “3 minutes at 240 watts”" />
         <Toggle k="autoPause" title="Pause when I stop pedalling" text="And carry on, easing back in, when I start again" />
+        <Toggle k="cadenceLight" title="Show my cadence as light" text="The colour goes dark when I pedal too slowly, and white when I pedal too fast" />
       </section>
 
       {STRAVA_CONNECTION && (
@@ -75,7 +80,7 @@ export function Settings() {
   );
 }
 
-function Toggle({ k, title, text }: { k: 'sound' | 'voice' | 'autoPause'; title: string; text: string }) {
+function Toggle({ k, title, text }: { k: 'sound' | 'voice' | 'autoPause' | 'cadenceLight'; title: string; text: string }) {
   return (
     <button class="switch" role="switch" aria-checked={prefs.value[k]} onClick={() => void savePrefs({ [k]: !prefs.value[k] })}>
       <span>

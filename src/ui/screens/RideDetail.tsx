@@ -204,7 +204,7 @@ const Fact = ({ value, label }: { value: string | number; label: string }) => (
 function Reading({ ride }: { ride: Ride }) {
   const s = ride.summary;
   const lines: string[] = [];
-  if (s.onTarget !== null) lines.push(`You held the target ${Math.round(s.onTarget * 100)}% of the time.`);
+  if (s.onTarget !== null) lines.push(`The power was on target ${Math.round(s.onTarget * 100)}% of the time${s.cadenceHeld != null ? `, your cadence in its range ${Math.round(s.cadenceHeld * 100)}%` : ''}.`);
   if (s.drift !== null) {
     const d = Math.abs(s.drift);
     lines.push(

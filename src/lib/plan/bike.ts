@@ -30,7 +30,7 @@ const SMALL: Record<Exclude<Family, 'micro' | 'overunder'>, readonly [number, nu
 const WHY: Record<Family, string> = {
   tempo: 'A firm, steady effort that makes long rides easier.',
   sweetspot: 'Just below threshold: a lot of training for little fatigue.',
-  threshold: 'Raises the power you can hold for an hour.',
+  threshold: 'Raises the power you can hold for the better part of an hour.',
   vo2: 'Raises your ceiling: how much oxygen your legs can use.',
   micro: 'Half a minute hard, a quarter easy. Adds up to a lot of time near your ceiling.',
   overunder: 'Teaches your legs to recover while you keep working.',

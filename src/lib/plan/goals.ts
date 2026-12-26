@@ -98,7 +98,7 @@ export const GOALS: Goal[] = [
     id: 'ftp',
     name: 'Raise my FTP',
     group: 'Cycling',
-    about: 'More power for an hour, measured with a test at the end',
+    about: 'More power for long efforts, measured with a test at the end',
     event: false,
     hours: { tight: 2.5, good: 4, most: 12 },
     longest: { bike: 150, run: 0 },

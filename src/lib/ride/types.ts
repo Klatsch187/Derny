@@ -1,4 +1,4 @@
-import type { TestKind } from '../workout/types';
+import type { Range, TestKind } from '../workout/types';
 import type { Pause, Streams } from './engine';
 
 export interface RideLap {
@@ -10,6 +10,8 @@ export interface RideLap {
   power: number | null;
   cadence: number | null;
   heart: number | null;
+  /** The cadence that was asked for. */
+  aim?: Range;
 }
 
 export interface RideSummary {
@@ -29,6 +31,7 @@ export interface RideSummary {
   heartZones: number[] | null; // seconds
   peaks: Record<number, number>; // best average power by duration
   onTarget: number | null; // share of targeted seconds held, 0–1
+  cadenceHeld?: number | null; // share of the seconds in which the cadence was in its range, 0–1
   drift: number | null; // %
   recovery: number | null; // bpm lost in the first minute after an effort
   zone: number;

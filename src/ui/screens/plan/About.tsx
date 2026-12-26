@@ -38,6 +38,11 @@ export function PlanAbout() {
           Long intervals of four to eight minutes and short ones of 30 seconds with 15 seconds of rest both work. In trained cyclists, <Src to="https://pubmed.ncbi.nlm.nih.gov/21812820/">four times eight minutes</Src> did more than shorter or longer efforts. The sets get longer from week to week, and closer to the event they move towards its effort. Hard days of the same sport stay apart where your week allows it.
         </p>
       </Part>
+      <Part title="Cadence">
+        <p>
+          While the trainer holds the watts, your legs only decide how fast they turn. A <Src to="https://doi.org/10.1123/ijspp.2016-0574">review of seven studies</Src> found no strong evidence that a prescribed low cadence trains better than your own, and most <Src to="https://doi.org/10.1123/ijspp.7.4.375">experienced riders</Src> choose the one that suits them anyway. So Derny gives you a range around the cadence you usually ride. Its lower end matters more: below it the trainer pushes back harder and harder. If your legs are about to stall, it lets go for a moment.
+        </p>
+      </Part>
       <Part title="Running">
         <p>
           The long run never gets more than a tenth longer than your longest run of the last 30 days. In a study of 5,205 runners, <Src to="https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110">bigger jumps</Src> came with clearly more injuries. New runners start with walking breaks.

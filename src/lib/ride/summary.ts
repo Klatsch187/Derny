@@ -16,7 +16,8 @@ import {
   type Stream,
 } from '../metrics/power';
 import { keyZone, segmentName, segmentZone } from '../workout/plan';
-import type { Segment } from '../workout/types';
+import type { Range, Segment } from '../workout/types';
+import { cadenceHeld } from './cadence';
 import type { Lap, Streams } from './engine';
 import type { RideLap, RideSummary } from './types';
 
@@ -55,9 +56,10 @@ export function onTarget(watts: number[], target: Stream): number | null {
 
 const round = (v: number | null) => (v === null ? null : Math.round(v));
 
-export function summarizeLaps(laps: Lap[], segments: Segment[], streams: Streams, ftp: number): RideLap[] {
+export function summarizeLaps(laps: Lap[], segments: Segment[], streams: Streams, ftp: number, aims: Range[] = []): RideLap[] {
   return laps.map((l) => {
     const seg = l.segment === null ? null : (segments[l.segment] ?? null);
+    const aim = l.segment === null ? undefined : aims[l.segment];
     const part = (s: Stream) => round(meanOf(s.slice(l.start, l.end)));
     return {
       name: seg ? segmentName(seg, segments, ftp) : 'Extra time',
@@ -68,6 +70,7 @@ export function summarizeLaps(laps: Lap[], segments: Segment[], streams: Streams
       power: part(streams.power),
       cadence: part(streams.cadence),
       heart: part(streams.heart),
+      ...(aim ? { aim } : {}),
     };
   });
 }
@@ -114,6 +117,7 @@ export function summarize(streams: Streams, laps: RideLap[], who: { ftp: number;
     heartZones: hasHeart ? heartZoneSeconds(streams.heart, who.maxHr) : null,
     peaks: bestEfforts(watts),
     onTarget: onTarget(watts, streams.target),
+    cadenceHeld: cadenceHeld(laps, streams.cadence, streams.target),
     drift: hasHeart ? drift(watts, streams.heart) : null,
     recovery: hasHeart ? heartRateRecovery(streams.heart, efforts.map((l) => l.end - 1)) : null,
     zone: rideZone(laps, powerZones),

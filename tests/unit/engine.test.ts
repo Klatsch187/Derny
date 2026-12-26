@@ -252,4 +252,62 @@ describe('ride engine', () => {
     rig.ride(11);
     expect(rig.lastLoad).toEqual({ kind: 'power', watts: 100 });
   });
+
+  describe('when the legs are about to stall', () => {
+    const steady = (text = '10m 100%') => {
+      const r = new Rig(text);
+      go(r);
+      r.ride(20, 200, 90);
+      return r;
+    };
+
+    it('lets go, waits for them and builds up again', () => {
+      const r = steady();
+      expect(r.lastLoad).toEqual({ kind: 'power', watts: 200 });
+      r.ride(3, 200, 44);
+      expect(r.engine.easing.value).toBe(false);
+      r.ride(2, 200, 40);
+      expect(r.engine.easing.value).toBe(true);
+      expect(r.lastLoad).toEqual({ kind: 'power', watts: 90 });
+      r.ride(10, 90, 45); // still not turning: it stays light
+      expect(r.lastLoad).toEqual({ kind: 'power', watts: 90 });
+      r.ride(3, 120, 85);
+      const { watts } = r.lastLoad as { watts: number };
+      expect(watts).toBeGreaterThan(90);
+      expect(watts).toBeLessThan(200);
+      r.ride(6, 200, 90);
+      expect(r.engine.easing.value).toBe(false);
+      expect(r.lastLoad).toEqual({ kind: 'power', watts: 200 });
+    });
+
+    it('doesn’t mind a short dip, easy steps, slow steps, or a rider who sets the grade', () => {
+      const dip = steady();
+      dip.ride(2, 200, 45);
+      dip.ride(5, 200, 90);
+      expect(dip.engine.easing.value).toBe(false);
+
+      const easy = steady('10m 35%');
+      easy.ride(10, 70, 45);
+      expect(easy.lastLoad).toEqual({ kind: 'power', watts: 70 });
+
+      const slow = steady('10m 85% @50-60');
+      slow.ride(10, 170, 48);
+      expect(slow.lastLoad).toEqual({ kind: 'power', watts: 170 });
+
+      const own = steady();
+      own.engine.setErg(false);
+      own.ride(10, 200, 45);
+      expect(own.engine.easing.value).toBe(false);
+    });
+
+    it('doesn’t let go in a test', () => {
+      const r = new Rig('10m 100%');
+      (r.engine as unknown as { o: { letGo: () => boolean } }).o.letGo = () => false;
+      go(r);
+      r.ride(20, 200, 90);
+      r.ride(10, 200, 40);
+      expect(r.engine.easing.value).toBe(false);
+      expect(r.lastLoad).toEqual({ kind: 'power', watts: 200 });
+    });
+  });
 });

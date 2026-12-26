@@ -62,6 +62,8 @@ export interface EngineOptions {
   wallClock?(): number;
   hasTrainer(): boolean;
   autoPause(): boolean;
+  /** Whether the trainer may let go for a moment when the legs are about to stall. Not in a test, where that is the end. */
+  letGo?(): boolean;
   setLoad(c: LoadCommand): void;
 }
 
@@ -72,6 +74,8 @@ const STALE_AFTER = 4000; // a reading older than this isn't "now"
 const SLEEP_GAP = 30; // s; a longer jump means the device slept
 const EASE_IN = 6; // s to build back up to the target after a pause
 const EASE_FROM = 0.45;
+const STALL = 50; // turns per minute; slower than this and a trainer that holds the watts gets too heavy to turn
+const STALL_AFTER = 3000; // ms
 const COOLDOWN = 0.5; // share of FTP once the workout is over
 
 export const BIAS = { min: 50, max: 150, step: 2 };
@@ -97,6 +101,8 @@ export class RideEngine {
   readonly erg = signal(true);
   readonly grade = signal(0);
   readonly index = signal(0); // === segments.length once complete
+  /** The legs were about to stall, so the trainer has let go until they are back up to speed. */
+  readonly easing = signal(false);
 
   readonly segment = computed<Segment | null>(() => this.segments[this.index.value] ?? null);
   readonly complete = computed(() => this.index.value >= this.segments.length);
@@ -121,6 +127,7 @@ export class RideEngine {
   private latest: { power: number | null; cadence: number | null; at: number } | null = null;
   private lastActive = -Infinity;
   private lastData = 0;
+  private slowSince: number | null = null;
   private heartNow: number | null = null;
 
   private sent: LoadCommand | null = null;
@@ -147,6 +154,8 @@ export class RideEngine {
     if (r.power !== null) (this.bucket.power += r.power), this.bucket.powerN++;
     if (r.cadence !== null) (this.bucket.cadence += r.cadence), this.bucket.cadenceN++;
     if ((r.cadence ?? 0) >= 15 || (r.power ?? 0) >= 15) this.lastActive = at;
+    if (r.cadence && r.cadence < this.stall()) this.slowSince ??= at;
+    else this.slowSince = null;
     this.tick(); // notifications keep the clock going when the browser slows timers in the background
   }
 
@@ -171,6 +180,8 @@ export class RideEngine {
   pause(reason: PauseReason = 'manual') {
     if (this.phase.value !== 'running') return;
     this.phase.value = 'paused';
+    this.easing.value = false;
+    this.slowSince = null;
     this.pauseReason.value = reason;
     this.pausedAt = this.o.now();
     this.updateLoad(true);
@@ -258,6 +269,7 @@ export class RideEngine {
           this.advance(dt);
         }
         if (this.phase.value !== 'running') return;
+        this.watchLegs(now);
         this.updateLoad();
         if (!this.o.hasTrainer()) return;
         if (now - this.lastData > LOST_AFTER) this.pause('lost');
@@ -267,6 +279,20 @@ export class RideEngine {
       }
       default:
     }
+  }
+
+  /** Slow legs against a trainer that holds the watts only get slower. Letting go for a moment gets them out of that. */
+  private watchLegs(now: number) {
+    const heavy = this.erg.value && (this.targetAt(this.pos) ?? 0) >= 80 && (this.o.letGo?.() ?? true);
+    const stalling = heavy && this.slowSince !== null && now - this.slowSince >= STALL_AFTER;
+    if (stalling) this.easeFrom = this.el;
+    this.easing.value = stalling || (this.easing.value && heavy && this.el - this.easeFrom < EASE_IN);
+  }
+
+  /** Where stalling begins. Lower in steps that are meant to be slow and heavy. */
+  private stall() {
+    const c = this.segment.peek()?.cadence;
+    return c ? Math.min(STALL, c.from - 12) : STALL;
   }
 
   private begin() {

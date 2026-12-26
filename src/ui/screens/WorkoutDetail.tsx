@@ -1,11 +1,13 @@
 import { useMemo } from 'preact/hooks';
 import { powerZoneRange, POWER_ZONES } from '../../lib/metrics/zones';
+import { aimFor } from '../../lib/ride/cadence';
+import { ownCadence } from '../../lib/ride/session';
 import { deleteWorkout, findWorkout, profile, restoreWorkout, saveWorkout } from '../../lib/store/state';
 import { saveFile, slug } from '../../lib/files/save';
 import { describeStep, exportZwo } from '../../lib/workout/files';
 import { tryParse } from '../../lib/workout/parse';
 import { planStats, segmentZone, targetWatts } from '../../lib/workout/plan';
-import type { Node, Segment, Step } from '../../lib/workout/types';
+import type { Node, Range, Segment, Step } from '../../lib/workout/types';
 import { Name } from '../components/Name';
 import { Profile } from '../components/Profile';
 import { Velodrome } from '../components/Velodrome';
@@ -119,7 +121,7 @@ export function WorkoutDetail({ id }: { id: string }) {
           </section>
           <section>
             <h2>Step by step</h2>
-            <Steps lines={program!.lines.flatMap((l) => (l.kind === 'seq' ? [l.items] : []))} segments={segments} ftp={ftp} />
+            <Steps lines={program!.lines.flatMap((l) => (l.kind === 'seq' ? [l.items] : []))} segments={segments} ftp={ftp} ours={!!w.builtin} />
           </section>
           <section>
             <h2>Time in zones</h2>
@@ -137,12 +139,15 @@ export function rangeText(z: number, ftp: number): string {
   return low === 0 ? `up to ${high} W` : `${low} to ${high} W`;
 }
 
-export function Steps({ lines, segments, ftp }: { lines: Node[][]; segments: Segment[]; ftp: number }) {
-  const zone = useMemo(() => {
-    const m = new Map<Step, number>();
-    for (const s of segments) m.set(s.step, segmentZone(s, ftp));
-    return m;
-  }, [segments, ftp]);
+/** `ours` for Derny's own workouts, whose cadences move along with the rider's. */
+export function Steps({ lines, segments, ftp, ours }: { lines: Node[][]; segments: Segment[]; ftp: number; ours: boolean }) {
+  const own = ownCadence();
+  const [zone, aim] = useMemo(() => {
+    const z = new Map<Step, number>();
+    const a = new Map<Step, Range>();
+    for (const s of segments) z.set(s.step, segmentZone(s, ftp)), s.cadence && a.set(s.step, aimFor(s, ftp, own, ours));
+    return [z, a];
+  }, [segments, ftp, own, ours]);
   const render = (n: Node, i: number) =>
     n.kind === 'repeat' ? (
       <li key={i} class="step-group">
@@ -153,7 +158,7 @@ export function Steps({ lines, segments, ftp }: { lines: Node[][]; segments: Seg
       <li key={i} class="step" style={{ '--c': `var(--z${zone.get(n) ?? 0})` }}>
         <span>
           {describeStep(n)}
-          {n.cadence && `, ${n.cadence.from === n.cadence.to ? n.cadence.from : `${n.cadence.from} to ${n.cadence.to}`} rpm`}
+          {aim.has(n) && `, ${aim.get(n)!.from} to ${aim.get(n)!.to} rpm`}
           {n.note && <i>{n.note}</i>}
         </span>
         {n.load.unit === 'ftp' && <span class="soft tnum">{watts(n, ftp)}</span>}

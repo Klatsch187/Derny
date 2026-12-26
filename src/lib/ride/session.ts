@@ -3,9 +3,10 @@ import { host } from '../host';
 import { kcalFromKj, trainingLoad } from '../metrics/power';
 import { kvDelete, kvGet, kvSet } from '../store/db';
 import { demo, heartRate, strap, trainer, trainerReady, usingDemo } from '../store/devices';
-import { announceRide, newId, prefs, profile, putRide, savePrefs } from '../store/state';
+import { announceRide, newId, prefs, profile, putRide, realRides, savePrefs } from '../store/state';
 import { expand, parseProgram } from '../workout/parse';
-import type { Segment, Workout } from '../workout/types';
+import type { Range, Segment, Workout } from '../workout/types';
+import { aimFor, Pacer, TOO_SHORT, TYPICAL, usualCadence, type Pace } from './cadence';
 import { cues, spokenStep } from './cues';
 import { RideEngine, type EngineSnapshot } from './engine';
 import { summarize, summarizeLaps } from './summary';
@@ -45,6 +46,12 @@ export interface Totals {
 const BINS = 480;
 const EMPTY: Totals = { power: 0, np: 0, kj: 0, kcal: 0, load: 0, heart: null };
 
+/** The cadence the rider is comfortable with: their own word for it, or what their rides say. */
+export const ownCadence = () => profile.value.cadence ?? usualCadence(realRides.value) ?? TYPICAL;
+
+/** The cadence for each step of a workout. */
+export const aimsOf = (workout: Pick<Workout, 'builtin'>, segments: Segment[], ftp: number, own = ownCadence()): Range[] => segments.map((s) => aimFor(s, ftp, own, !!workout.builtin));
+
 /** One ride: the engine plus everything around it (devices, sound, screen lock, saving). */
 export class RideSession {
   readonly engine: RideEngine;
@@ -54,6 +61,14 @@ export class RideSession {
   /** Power averaged over three seconds, which is calm enough to read. */
   readonly power = signal<number | null>(null);
   readonly cadence = signal<number | null>(null);
+  /** Where the cadence should be, one range per step. */
+  readonly aims: Range[];
+  /** The range for right now. Null while the rider sets the resistance: then the watts are up to the legs too. */
+  readonly aim = computed<Range | null>(() => {
+    const e = this.engine;
+    return e.erg.value && e.target.value !== null ? (this.aims[e.index.value] ?? this.after) : null;
+  });
+  readonly pace = signal<Pace>('right');
   readonly totals = signal<Totals>(EMPTY);
   /** Goes up every recorded second; charts depend on it. */
   readonly seconds = signal(0);
@@ -80,6 +95,9 @@ export class RideSession {
   private binN = new Uint32Array(BINS);
   private lastBin = -1;
   private finished = false;
+  private pacer = new Pacer();
+  /** Once the workout is over. */
+  private readonly after: Range;
 
   constructor(
     readonly workout: Workout,
@@ -87,12 +105,16 @@ export class RideSession {
   ) {
     this.ftp = draft?.ftp ?? profile.value.ftp;
     this.segments = expand(parseProgram(workout.text));
+    const own = untracked(ownCadence);
+    this.aims = aimsOf(workout, this.segments, this.ftp, own);
+    this.after = aimFor(null, this.ftp, own, true);
     this.engine = new RideEngine({
       segments: this.segments,
       ftp: this.ftp,
       now: this.clock.now,
       hasTrainer: () => trainerReady.peek(),
       autoPause: () => prefs.value.autoPause,
+      letGo: () => !workout.test,
       setLoad: (c) => {
         const t = trainer.peek();
         if (c.kind === 'power') t.setPower(c.watts);
@@ -140,6 +162,7 @@ export class RideSession {
     listen(
       engine.on((e) => {
         if (e.type === 'start' || e.type === 'step' || e.type === 'pause' || e.type === 'resume') this.announce();
+        if (e.type === 'step' || e.type === 'resume') this.pacer.settle(), (this.pace.value = 'right');
         switch (e.type) {
           case 'second':
             this.onSecond();
@@ -262,8 +285,10 @@ export class RideSession {
   private onSecond() {
     if (usingDemo.peek()) this.demoUsed = true;
     this.place(this.engine.streams.power.at(-1) ?? 0);
-    const { power, heart } = this.engine.streams;
+    const { power, heart, cadence } = this.engine.streams;
     this.accumulate(power.at(-1) ?? 0, heart.at(-1) ?? null);
+    const step = this.engine.segment.peek();
+    this.pace.value = this.pacer.second(cadence.at(-1) ?? null, step && step.duration < TOO_SHORT ? null : this.aim.peek());
     const beats = this.rrPending.splice(0).map(Math.round);
     this.rr.push(...beats);
     this.rrCount.push(beats.length);
@@ -316,7 +341,7 @@ export class RideSession {
 async function saveRide(workout: Workout, ftp: number, e: EngineSnapshot, rr: number[], rrCount: number[], isDemo: boolean): Promise<string> {
   const segments = expand(parseProgram(workout.text));
   const { maxHr, weight } = profile.value;
-  const laps = summarizeLaps(e.laps, segments, e.streams, ftp);
+  const laps = summarizeLaps(e.laps, segments, e.streams, ftp, aimsOf(workout, segments, ftp));
   const ride: Ride = {
     id: newId(),
     startedAt: e.startedAt,

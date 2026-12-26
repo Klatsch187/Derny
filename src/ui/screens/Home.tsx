@@ -36,7 +36,7 @@ export function Home() {
       {plan.value && <TiredToday p={plan.value} today={todayKey()} />}
       {!profile.value.set && (
         <div class="notice">
-          <p>Workouts scale to your FTP, the power you can hold for an hour. Right now Derny assumes 200 W.</p>
+          <p>Workouts scale to your FTP, the power you can hold for the better part of an hour. Right now Derny assumes 200 W.</p>
           <button class="btn btn-main btn-small" onClick={() => setAsking(true)}>
             Set your numbers
           </button>
