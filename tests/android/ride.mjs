@@ -6,6 +6,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { Decoder, Stream } from '@garmin/fitsdk';
 import { _android } from '@playwright/test';
 
+// A link that opens another app leaves the page where it is, but Playwright would wait for the page to go.
+process.env.PLAYWRIGHT_SKIP_NAVIGATION_CHECK = '1';
+
 const APP = 'io.github.klatsch187.derny';
 const OUT = 'tests/android/out';
 mkdirSync(OUT, { recursive: true });
@@ -381,7 +384,9 @@ async function toStrava() {
   await button('Connect with Strava').evaluate((b) => b.click());
   await until('the browser', () => inFront('com.android.chrome'));
   assert.match(shell('dumpsys activity activities'), /dat=https:\/\/www\.strava\.com/);
-  return `derny://klatsch187.github.io/strava?${new URLSearchParams({ state: await stored('stravaState'), code: 'abc', scope: 'read,activity:write,activity:read_all' })}`;
+  const state = await stored('stravaState');
+  assert.match(state, /^derny-[0-9a-f]{32}$/);
+  return `derny://klatsch187.github.io/strava?${new URLSearchParams({ state, code: 'abc', scope: 'read,activity:write,activity:read_all' })}`;
 }
 const follow = (address) => shell(`am start -W -a android.intent.action.VIEW -d '${address}'`);
 
@@ -390,6 +395,7 @@ await step('comes back from Strava, even if Android has closed the app in the me
   await page.evaluate(() => (location.hash = '/settings'));
   const back = await toStrava();
   shell(`am force-stop ${APP}`);
+  await sleep(1500);
   follow(back);
   page = await open();
   await page.getByRole('alert').getByText('Strava didn’t answer.').waitFor();
