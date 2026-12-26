@@ -7,6 +7,8 @@ import { toast } from '../toast';
 /** The part of the address Strava compares when it sends the rider back. */
 const domain = () => new URL(host.comeBack()).hostname;
 
+const LEFT_OUT = 'You didn’t allow this on Strava. To change that, disconnect and connect again';
+
 export function StravaSettings() {
   const l = link.value;
   if (signingIn.value) return <p role="status">Connecting to Strava</p>;
@@ -19,8 +21,8 @@ export function StravaSettings() {
           </p>
         )}
         <div>
-          <Switch on={l.send} off={!may('write')} title="Send my rides" text={may('write') ? `Every ride of ${LEAST_MINUTES} minutes or more goes to Strava when you save it` : 'You left this out when you connected. Connect again to allow it'} set={(send) => void setLink({ send })} />
-          <Switch on={l.look} off={!may('read')} title="Show what I did on Strava" text={may('read') ? 'Runs, swims and rides of the last seven days, for ticking off your plan' : 'You left this out when you connected. Connect again to allow it'} set={(look) => void setLink({ look })} />
+          <Switch on={l.send} off={!may('write')} title="Send my rides" text={may('write') ? `Every ride of ${LEAST_MINUTES} minutes or more goes to Strava when you save it` : LEFT_OUT} set={(send) => void setLink({ send })} />
+          <Switch on={l.look} off={!may('read')} title="Show what I did on Strava" text={may('read') ? 'Runs, swims and rides of the last seven days, for ticking off your plan' : LEFT_OUT} set={(look) => void setLink({ look })} />
         </div>
         <div class="actions">
           <button class="btn btn-line" onClick={() => void disconnectStrava().then(() => toast('Disconnected. Your rides stay on Strava.'))}>

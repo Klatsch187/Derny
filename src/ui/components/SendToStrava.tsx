@@ -49,7 +49,7 @@ export function SendToStrava({ ride, data, file }: { ride: Ride; data: RideData;
               <a href={UPLOAD_PAGE} target="_blank" rel="noreferrer">
                 {UPLOAD_PAGE.replace('https://www.', '')}
               </a>{' '}
-              in the browser, sign in and choose the file.
+              in the browser, sign in and choose the file.{matchMedia('(pointer: coarse)').matches && ' If the page doesn’t let you on the phone, switch the browser to the desktop site.'}
             </li>
           </ol>
           <p class="small soft">

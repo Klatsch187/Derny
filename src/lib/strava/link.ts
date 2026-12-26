@@ -154,6 +154,7 @@ export const may = (what: 'write' | 'read') => !!link.value?.tokens?.scope.inclu
 
 export async function setLink(patch: Partial<Pick<Link, 'send' | 'look'>>) {
   if (link.value) await put({ ...link.value, ...patch });
+  if (patch.send === false) await dropWaiting();
   void work();
 }
 
@@ -164,8 +165,7 @@ export async function disconnectStrava() {
   problem.value = null;
   found.value = [];
   settled.value = {};
-  sent.value = Object.fromEntries(Object.entries(sent.value).filter(([, s]) => s.at));
-  await Promise.all([kvDelete('stravaSettled'), kvSet('stravaSent', sent.value)]);
+  await Promise.all([kvDelete('stravaSettled'), dropWaiting()]);
   if (l?.tokens) await revoke(l.app, l.tokens, reachStrava).catch(() => false);
 }
 
@@ -175,6 +175,12 @@ const putSent = async (id: string, s: Sent) => {
   sent.value = { ...sent.value, [id]: s };
   await kvSet('stravaSent', sent.value);
 };
+
+/** Rides that haven't gone out yet stay here. */
+async function dropWaiting() {
+  sent.value = Object.fromEntries(Object.entries(sent.value).filter(([, s]) => s.at));
+  await kvSet('stravaSent', sent.value);
+}
 
 /** What is known about a ride's way to Strava. */
 export const sentState = (id: string): Sent | null => sent.value[id] ?? null;
@@ -228,8 +234,10 @@ export async function lookAround(now = false) {
   lookedAt = Date.now();
   try {
     found.value = await strava.since(Date.now() - WEEK);
+    problem.value = null;
   } catch (e) {
-    await explain(e);
+    const err = await explain(e);
+    if (err.kind === 'final') problem.value = err.message;
   }
 }
 
@@ -241,6 +249,7 @@ export const news = computed<Done[]>(() => {
     .filter(
       (d) =>
         !d.own &&
+        d.minutes >= LEAST_MINUTES &&
         d.date >= since &&
         !settled.value[d.id] &&
         !(d.sport === 'bike' && realRides.value.some((r) => Math.abs(r.startedAt - d.start) < 15 * 60_000)) &&

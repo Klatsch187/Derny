@@ -95,7 +95,7 @@ A plan is no substitute for a doctor. See one first if you have a heart, kidney 
 
 ## Strava
 
-Once Derny is connected to Strava, every ride of five minutes or more goes there when you save it. What you recorded with Strava in the last seven days shows up under "Plan" and "History", where one tap ticks off the run, the swim or the outdoor ride it belongs to.
+Once Derny is connected to Strava, every ride of five minutes or more goes there when you save it. What you recorded with Strava in the last seven days shows up under "Plan" and "History", next to the session it probably belongs to, so you can tick that off.
 
 Strava only lets registered apps in, and a registration comes with a secret that can't be part of public code. So you register an app of your own. Since June 2026 [Strava lets only subscribers do that](https://communityhub.strava.com/insider-journal-9/an-update-to-our-developer-program-13428).
 

@@ -953,6 +953,9 @@ tbody tr {
   text-align: center;
   margin-inline: -10px;
 }
+.plan-week-head p {
+  max-width: none;
+}
 .plan-week-head button:disabled {
   opacity: 0.25;
 }

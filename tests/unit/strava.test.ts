@@ -148,6 +148,33 @@ describe('Strava', () => {
     expect(strava.uploads).toHaveLength(1);
   });
 
+  it('sends nothing more once the rider has switched it off', async () => {
+    await signIn();
+    strava.offline = true;
+    await state.putRide(ride('no'), data('no'));
+    state.announceRide('no');
+    await settle();
+    strava.offline = false;
+    await link.setLink({ send: false });
+    await state.putRide(ride('no2'), data('no2'));
+    state.announceRide('no2');
+    await settle();
+    expect(strava.uploads).toEqual([]);
+    expect(link.sentState('no')).toBeNull();
+  });
+
+  it('says in the settings when Strava refuses to show anything', async () => {
+    await signIn();
+    await settle();
+    strava.status = 402;
+    await link.lookAround(true);
+    expect(link.problem.value).toContain('subscription');
+    expect(link.connected.value).toBe(true);
+    strava.status = 0;
+    await link.lookAround(true);
+    expect(link.problem.value).toBeNull();
+  });
+
   it('counts a ride that is there already as sent', async () => {
     await signIn();
     await state.putRide(ride('twice'), data('twice'));
@@ -202,6 +229,7 @@ describe('Strava', () => {
       strava.did('Run', '2026-12-28', 41);
       strava.did('Swim', '2026-12-27', 45);
       strava.did('Hike', '2026-12-27', 200);
+      strava.did('Run', '2026-12-27', 3); // to the bus
       strava.did('WeightTraining', '2026-12-26', 0, { elapsed_time: 1800, moving_time: 0 });
       strava.did('Run', '2026-12-15', 30); // too long ago
       strava.did('VirtualRide', '2026-12-29', 40, { external_id: 'derny-abc.fit' });
