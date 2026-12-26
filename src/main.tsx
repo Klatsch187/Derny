@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { loadDraft } from './lib/ride/session';
 import { loadState } from './lib/store/state';
+import { STRAVA_CONNECTION } from './lib/features';
 import { finishSignIn, isWayBack, loadStrava, startStrava } from './lib/strava/link';
 import { startSync } from './lib/sync/auto';
 import { watchForTomorrow } from './lib/today';
@@ -21,9 +22,9 @@ async function start() {
   // Ask the browser not to clear rides when it runs low on space.
   void navigator.storage?.persist?.().catch(() => {});
   await loadState();
-  await Promise.all([loadDraft(), loadPlanDraft(), loadStrava()]);
+  await Promise.all([loadDraft(), loadPlanDraft(), STRAVA_CONNECTION && loadStrava()]);
   const back = location.href;
-  if (isWayBack(back)) {
+  if (STRAVA_CONNECTION && isWayBack(back)) {
     // Strava has sent the rider back. The code in the address is only good once, so it doesn't stay there.
     history.replaceState(null, '', `${location.pathname}#/settings`);
     path.value = '/settings';
@@ -32,7 +33,7 @@ async function start() {
   render(<App />, document.getElementById('app')!);
   watchForTomorrow();
   void startSync();
-  startStrava();
+  if (STRAVA_CONNECTION) startStrava();
   void watchForUpdates();
 }
 

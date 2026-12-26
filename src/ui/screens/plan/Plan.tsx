@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
+import { STRAVA_CONNECTION } from '../../../lib/features';
 import { addDays, dayKey, weekStart } from '../../../lib/metrics/form';
 import { readiness } from '../../../lib/metrics/ready';
 import { daysBetween } from '../../../lib/plan/build';
@@ -91,7 +92,7 @@ function Running({ p }: { p: Plan }) {
 
       <div class="plan-side">
         <Notices p={p} over={over} today={today} />
-        <FromStrava />
+        {STRAVA_CONNECTION && <FromStrava />}
         <section>
           <div class="plan-week-head">
             <button class="icon-btn" onClick={() => move(-1)} disabled={picked === 0} aria-label="Week before">

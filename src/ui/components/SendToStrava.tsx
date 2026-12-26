@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { STRAVA_CONNECTION } from '../../lib/features';
 import { encodeFit } from '../../lib/files/fit';
 import { saveFile } from '../../lib/files/save';
 import type { Ride, RideData } from '../../lib/ride/types';
@@ -20,7 +21,7 @@ export function SendToStrava({ ride, data, file }: { ride: Ride; data: RideData;
       </a>
     ) : null;
   }
-  const direct = connected.value && may('write');
+  const direct = STRAVA_CONNECTION && connected.value && may('write');
   const busy = sending.value === ride.id;
   return (
     <>
@@ -52,12 +53,14 @@ export function SendToStrava({ ride, data, file }: { ride: Ride; data: RideData;
               in the browser, sign in and choose the file.{matchMedia('(pointer: coarse)').matches && ' If the page doesn’t let you on the phone, switch the browser to the desktop site.'}
             </li>
           </ol>
-          <p class="small soft">
-            With a Strava subscription Derny can do this by itself.{' '}
-            <a href={href('/settings')} onClick={() => setByHand(false)}>
-              Connect Strava
-            </a>
-          </p>
+          {STRAVA_CONNECTION && (
+            <p class="small soft">
+              With a Strava subscription Derny can do this by itself.{' '}
+              <a href={href('/settings')} onClick={() => setByHand(false)}>
+                Connect Strava
+              </a>
+            </p>
+          )}
         </Sheet>
       )}
     </>

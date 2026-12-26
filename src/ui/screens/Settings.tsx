@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { STRAVA_CONNECTION } from '../../lib/features';
 import { saveFile } from '../../lib/files/save';
 import { host } from '../../lib/host';
 import { dayKey } from '../../lib/metrics/form';
@@ -47,10 +48,12 @@ export function Settings() {
         <Toggle k="autoPause" title="Pause when I stop pedalling" text="And carry on, easing back in, when I start again" />
       </section>
 
-      <section>
-        <h2>Strava</h2>
-        <StravaSettings />
-      </section>
+      {STRAVA_CONNECTION && (
+        <section>
+          <h2>Strava</h2>
+          <StravaSettings />
+        </section>
+      )}
 
       <section>
         <h2>Training log on GitHub</h2>

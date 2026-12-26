@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { STRAVA_CONNECTION } from '../../lib/features';
 import { encodeCsv } from '../../lib/files/csv';
 import { encodeFit } from '../../lib/files/fit';
 import { saveFile, slug } from '../../lib/files/save';
@@ -115,7 +116,7 @@ export function RideDetail({ id }: { id: string }) {
           <Fact value={one(s.distance / 1000)} label="km on the flat" />
         </dl>
         <Reading ride={ride} />
-        <StravaState id={ride.id} />
+        {STRAVA_CONNECTION && <StravaState id={ride.id} />}
         {!ride.demo && ride.workoutId?.startsWith(PLANNED) && plan.value && (
           <p class="soft">
             Part of your plan. <a href={href('/plan')}>See your week</a>

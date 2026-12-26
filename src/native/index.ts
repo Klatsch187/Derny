@@ -1,5 +1,6 @@
 import { App } from '@capacitor/app';
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { STRAVA_CONNECTION } from '../lib/features';
 import { host } from '../lib/host';
 import { session } from '../lib/ride/session';
 import { letGo } from '../lib/store/devices';
@@ -53,11 +54,13 @@ export function startApp() {
 
   // Strava sends the rider back with an address that opens the app, see AndroidManifest.xml. Android hands the same
   // address over again when it restarts the app later, but then nobody is waiting for it any more.
-  void App.addListener('appUrlOpen', async ({ url }) => {
-    if (!isWayBack(url) || !(await signInPending())) return;
-    go('/settings');
-    void finishSignIn(url);
-  });
+  if (STRAVA_CONNECTION) {
+    void App.addListener('appUrlOpen', async ({ url }) => {
+      if (!isWayBack(url) || !(await signInPending())) return;
+      go('/settings');
+      void finishSignIn(url);
+    });
+  }
 
   void App.addListener('backButton', ({ canGoBack }) => {
     const sheet = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);

@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { STRAVA_CONNECTION } from '../../src/lib/features';
 import { FakeStrava } from '../fake-strava';
 import { connect, endAndSave, expect, seconds, test, writeWorkout } from './helpers';
 
@@ -44,6 +45,7 @@ async function rideFor(page: Page, s: number) {
 }
 
 test('connects to Strava, sends the next ride there, and lets go of it again', async ({ app: page }) => {
+  test.skip(!STRAVA_CONNECTION, 'switched off, see BACKLOG.md');
   const strava = await fakeStrava(page);
   await writeWorkout(page, 'Logged', '10m 60%');
   await connectStrava(page, strava);
@@ -64,6 +66,7 @@ test('connects to Strava, sends the next ride there, and lets go of it again', a
 });
 
 test('ticks off the plan with a run from Strava', async ({ app: page }) => {
+  test.skip(!STRAVA_CONNECTION, 'switched off, see BACKLOG.md');
   const strava = await fakeStrava(page);
   await page.goto('/#/plan');
   await page.getByRole('button', { name: /^Olympic triathlon/ }).click();
@@ -96,7 +99,7 @@ test('ticks off the plan with a run from Strava', async ({ app: page }) => {
   expect(strava.uploads).toEqual([]);
 });
 
-test('shows how to put a ride on Strava without a connection', async ({ app: page }) => {
+test('shows how to put a ride on Strava by hand', async ({ app: page }) => {
   await rideFor(page, 20);
   await page.getByRole('button', { name: 'Send to Strava' }).click();
   await seconds(page, 0.1);
@@ -104,6 +107,7 @@ test('shows how to put a ride on Strava without a connection', async ({ app: pag
   await expect(sheet.getByRole('link', { name: 'strava.com/upload/select' })).toHaveAttribute('href', 'https://www.strava.com/upload/select');
   const [d] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Save .fit' }).click()]);
   expect(d.suggestedFilename()).toMatch(/^2026-12-26-[a-z0-9-]+\.fit$/);
-  await sheet.getByRole('link', { name: 'Connect Strava' }).click();
-  await expect(page.getByRole('heading', { name: 'Strava', exact: true })).toBeVisible();
+  await expect(sheet.getByRole('link', { name: 'Connect Strava' })).toHaveCount(STRAVA_CONNECTION ? 1 : 0);
+  await page.goto('/#/settings');
+  await expect(page.getByRole('heading', { name: 'Strava', exact: true })).toHaveCount(STRAVA_CONNECTION ? 1 : 0);
 });
