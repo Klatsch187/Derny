@@ -24,11 +24,13 @@ const parse = (key: string) => {
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', o);
 const DAY = fmt({ weekday: 'short', day: 'numeric', month: 'short' });
 const DAY_LONG = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
+const WEEKDAY = fmt({ weekday: 'long' });
 const DATE = fmt({ day: 'numeric', month: 'short' });
 const TIME = fmt({ hour: '2-digit', minute: '2-digit' });
 
 export const day = (t: number | string) => DAY.format(typeof t === 'string' ? parse(t) : t).replace(',', '');
 export const longDay = (t: number | string) => DAY_LONG.format(typeof t === 'string' ? parse(t) : t);
+export const weekday = (key: string) => WEEKDAY.format(parse(key));
 export const date = (t: number | string) => DATE.format(typeof t === 'string' ? parse(t) : t);
 export const time = (t: number) => TIME.format(t);
 

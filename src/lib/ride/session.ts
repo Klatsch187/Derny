@@ -3,7 +3,7 @@ import { host } from '../host';
 import { kcalFromKj, trainingLoad } from '../metrics/power';
 import { kvDelete, kvGet, kvSet } from '../store/db';
 import { demo, heartRate, strap, trainer, trainerReady, usingDemo } from '../store/devices';
-import { newId, prefs, profile, putRide, savePrefs } from '../store/state';
+import { announceRide, newId, prefs, profile, putRide, savePrefs } from '../store/state';
 import { expand, parseProgram } from '../workout/parse';
 import type { Segment, Workout } from '../workout/types';
 import { cues, spokenStep } from './cues';
@@ -335,6 +335,7 @@ async function saveRide(workout: Workout, ftp: number, e: EngineSnapshot, rr: nu
   };
   const data: RideData = { id: ride.id, streams: e.streams, ...(rr.length ? { rr, rrCount } : {}) };
   await putRide(ride, data);
+  announceRide(ride.id);
   return ride.id;
 }
 

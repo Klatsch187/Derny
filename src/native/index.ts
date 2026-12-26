@@ -3,7 +3,8 @@ import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { host } from '../lib/host';
 import { session } from '../lib/ride/session';
 import { letGo } from '../lib/store/devices';
-import { path } from '../ui/router';
+import { finishSignIn, isWayBack, signInPending } from '../lib/strava/link';
+import { go, path } from '../ui/router';
 import { startBluetooth } from './bluetooth';
 
 /** The Android side, see android/app/src/main/java/.../DernyPlugin.java. */
@@ -39,6 +40,8 @@ export function startApp() {
     app: true,
     fileTypes: () => undefined, // Android would grey out types it doesn't know, like .zwo
     saveFile: async (name, content) => (await derny.saveFile({ name, data: base64(content) })).saved,
+    // Not the page itself but the app, see the intent filter in AndroidManifest.xml.
+    comeBack: () => 'derny://klatsch187.github.io/strava',
     keepAwake: async (on) => quietly(derny.keepScreenOn({ on })),
     canSpeak: () => true,
     say: (text) => quietly(derny.say({ text })),
@@ -47,6 +50,14 @@ export function startApp() {
   } satisfies Partial<typeof host>);
 
   void derny.addListener('small', (e) => (host.small.value = e.small));
+
+  // Strava sends the rider back with an address that opens the app, see AndroidManifest.xml. Android hands the same
+  // address over again when it restarts the app later, but then nobody is waiting for it any more.
+  void App.addListener('appUrlOpen', async ({ url }) => {
+    if (!isWayBack(url) || !(await signInPending())) return;
+    go('/settings');
+    void finishSignIn(url);
+  });
 
   void App.addListener('backButton', ({ canGoBack }) => {
     const sheet = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);

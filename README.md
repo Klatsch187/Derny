@@ -20,10 +20,11 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 - Shows time, power, target, cadence and heart rate large enough to read from the saddle
 - Waits for your first pedal stroke, pauses when you stop, eases back in when you go on
 - Reconnects by itself, and picks up a ride after a crash or an empty battery
-- Records every second and exports `.fit` (Strava, Garmin, intervals.icu) and `.csv`
+- Records every second and exports `.fit` (Garmin, intervals.icu and others) and `.csv`
 - Works out load, zones, best efforts, heart rate drift and recovery, fitness and form
 - Measures HRV and resting heart rate in a two-minute morning check, and tracks weight and sleep
 - Has a ramp test and a 20-minute test that suggest your FTP
+- Sends your rides to Strava, and lets you tick off your plan with what you recorded there ([more](#strava))
 - Works offline, and can commit every ride to a private GitHub repository
 
 The Android app also finds your KICKR and strap again by itself, keeps riding while you use other apps, and can shrink to a small window on top of them.
@@ -92,6 +93,22 @@ The rules, in short: hours grow by about a tenth a week, every fourth week is li
 
 A plan is no substitute for a doctor. See one first if you have a heart, kidney or metabolic condition, or get chest pain, dizziness or unusual shortness of breath when you train.
 
+## Strava
+
+Once Derny is connected to Strava, every ride of five minutes or more goes there when you save it. What you recorded with Strava in the last seven days shows up under "Plan" and "History", where one tap ticks off the run, the swim or the outdoor ride it belongs to.
+
+Strava only lets registered apps in, and a registration comes with a secret that can't be part of public code. So you register an app of your own. Since June 2026 [Strava lets only subscribers do that](https://communityhub.strava.com/insider-journal-9/an-update-to-our-developer-program-13428).
+
+1. Create an API app at [strava.com/settings/api](https://www.strava.com/settings/api). As "Authorization Callback Domain" enter `klatsch187.github.io` (or `localhost` if you run Derny from the source). The rest is up to you.
+2. Copy its Client ID and Client Secret into Derny, under Settings > Strava.
+3. Press "Connect with Strava" and allow what Derny asks for: adding activities, and seeing yours, also the private ones.
+
+Do this only on the device you ride with. Strava keeps changing the keys, and a second device can end the connection of the first.
+
+Without a subscription you can still put single rides on Strava. Open a ride and press "Send to Strava": Derny saves the file and leads you to Strava's upload page, which is free.
+
+Strava's rules let an app keep what it reads for seven days at most. Derny shows it but doesn't store it. What stays is what you confirm yourself: sport, day, minutes and how hard it was.
+
 ## Writing workouts
 
 One step per line. Tap a block in the profile to adjust it without typing.
@@ -113,9 +130,10 @@ Times can be written as `90s`, `1m30s`, `1:30` or `1h`.
 In the app or the browser, on your device. No ride leaves it unless you use one of these:
 
 - **Training log on GitHub** (Settings): one commit per ride in a repository of your own, with your plan and everything else next to it, and the way to share data between phone and laptop. Derny refuses public repositories, because rides contain health data. It needs a fine-grained token that can only read and write the contents of that one repository. The token is stored on your device.
+- **Strava** (Settings): your rides, as `.fit` files. The keys stay on your device and are neither in the training log nor in the backup.
 - **Backup file** (Settings): everything in one file.
 
-Uninstalling the app or clearing the browser's site data deletes your rides, so use one of the two. The app, the website and `localhost` each keep their own data. Both ways move it from one to the other.
+Uninstalling the app or clearing the browser's site data deletes your rides, so use the training log or the backup file. The app, the website and `localhost` each keep their own data. Both ways move it from one to the other.
 
 The Android app leaves its data out of Google's cloud backup. Once a day it asks GitHub whether there is a new version.
 
@@ -157,6 +175,7 @@ npm run build      # into dist/
 | `src/lib/metrics` | power, heart rate, zones, form |
 | `src/lib/plan` | training plans: goals, how the weeks grow, sessions, advice, changes on the way |
 | `src/lib/store`, `src/lib/sync` | local database, GitHub training log |
+| `src/lib/strava` | Strava's API, the connection to it, what goes there and what comes back |
 | `src/ui` | screens, charts, the velodrome |
 | `src/native`, `android` | what the Android app does differently, and its shell ([Capacitor](https://capacitorjs.com)) |
 | `tests/e2e/fake-bluetooth.js` | the simulated KICKR and heart rate strap for browsers |

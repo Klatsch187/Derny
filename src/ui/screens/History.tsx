@@ -5,6 +5,7 @@ import type { Activity } from '../../lib/plan/types';
 import { activities, deleteActivity, profile, putActivity, realRides, rides } from '../../lib/store/state';
 import type { Ride } from '../../lib/ride/types';
 import { lastWeeks, PowerCurve, WeekChart, type Week } from '../charts/Trends';
+import { FromStrava } from '../components/FromStrava';
 import { RideRow } from '../components/RideRows';
 import { MiniSession } from '../components/SessionRow';
 import { date, day, hours } from '../format';
@@ -47,12 +48,14 @@ export function History() {
         <p>
           Your rides will line up here, each drawn as a lap you can open. <a href={href('/')}>Pick your first workout</a>
         </p>
+        <FromStrava />
       </div>
     );
   }
   return (
     <div class="stack">
       <h1>History</h1>
+      <FromStrava />
       {(real.length > 0 || others.length > 0) && (
         <div class="charts">
           <WeekChart weeks={weeks} note={others.length > 0 ? 'Swims, runs, strength and rides outside count in the zone of how hard they felt.' : undefined} />

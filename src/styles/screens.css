@@ -1334,3 +1334,47 @@ tbody tr {
     gap: 64px;
   }
 }
+
+/* ---------- Strava ---------- */
+
+.strava ul {
+  display: grid;
+  max-width: 760px;
+  margin-top: 10px;
+  border-top: 1px solid var(--seam);
+}
+.strava li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--seam);
+}
+.strava li > p {
+  flex: 1 1 230px;
+}
+.strava .actions {
+  align-items: center;
+}
+.whole {
+  white-space: nowrap;
+}
+.copy {
+  padding: 1px 9px 2px;
+  border-radius: 7px;
+  background: var(--bank);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@media (hover: hover) {
+  .copy:hover {
+    background: var(--bank-high);
+  }
+}
+.switch:disabled {
+  opacity: 0.55;
+}
+.howto .btn {
+  margin-top: 8px;
+}

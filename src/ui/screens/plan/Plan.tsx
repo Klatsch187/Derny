@@ -10,6 +10,7 @@ import { seasonWeeks } from '../../../lib/plan/shape';
 import type { Phase, Plan } from '../../../lib/plan/types';
 import { activities, body, plan, putPlan, realRides } from '../../../lib/store/state';
 import { saveFile } from '../../../lib/files/save';
+import { FromStrava } from '../../components/FromStrava';
 import { SeasonLap } from '../../components/Season';
 import { SessionRow } from '../../components/SessionRow';
 import { Sheet } from '../../components/Sheet';
@@ -90,6 +91,7 @@ function Running({ p }: { p: Plan }) {
 
       <div class="plan-side">
         <Notices p={p} over={over} today={today} />
+        <FromStrava />
         <section>
           <div class="plan-week-head">
             <button class="icon-btn" onClick={() => move(-1)} disabled={picked === 0} aria-label="Week before">

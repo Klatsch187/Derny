@@ -358,6 +358,75 @@ await step('keeps going when the system text size changes', async () => {
   shell('settings put system font_scale 1.0');
 });
 
+/** Looks up what the app has stored under a name. */
+const stored = (key) =>
+  page.evaluate(
+    (key) =>
+      new Promise((resolve, reject) => {
+        const opening = indexedDB.open('derny');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const get = opening.result.transaction('kv').objectStore('kv').get(key);
+          get.onsuccess = () => (opening.result.close(), resolve(get.result));
+          get.onerror = () => reject(get.error);
+        };
+      }),
+    key,
+  );
+
+/** Presses "Connect with Strava" and waits for the browser. Returns the address Strava would send the rider back to. */
+async function toStrava() {
+  await page.getByLabel('Client ID').fill('1234');
+  await page.getByLabel('Client Secret').fill('a'.repeat(40));
+  await button('Connect with Strava').evaluate((b) => b.click());
+  await until('the browser', () => inFront('com.android.chrome'));
+  assert.match(shell('dumpsys activity activities'), /dat=https:\/\/www\.strava\.com/);
+  return `derny://klatsch187.github.io/strava?${new URLSearchParams({ state: await stored('stravaState'), code: 'abc', scope: 'read,activity:write,activity:read_all' })}`;
+}
+const follow = (address) => shell(`am start -W -a android.intent.action.VIEW -d '${address}'`);
+
+await step('comes back from Strava, even if Android has closed the app in the meantime', async () => {
+  shell('svc wifi disable; svc data disable'); // nobody should bother the real Strava
+  await page.evaluate(() => (location.hash = '/settings'));
+  const back = await toStrava();
+  shell(`am force-stop ${APP}`);
+  follow(back);
+  page = await open();
+  await page.getByRole('alert').getByText('Strava didn’t answer.').waitFor();
+  assert.equal(await page.getByLabel('Client ID').inputValue(), '1234');
+  shell('svc wifi enable; svc data enable');
+});
+
+await step('connects to Strava and sends the ride there', async () => {
+  await page.evaluate(() => {
+    const real = window.fetch;
+    const answer = (o) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
+    window.asked = [];
+    window.fetch = async (url, init = {}) => {
+      const { hostname, pathname } = new URL(url, location.href);
+      if (hostname !== 'www.strava.com') return real(url, init);
+      window.asked.push(`${init.method ?? 'GET'} ${pathname}`);
+      if (pathname === '/oauth/token') return answer({ access_token: 'a', refresh_token: 'r', expires_at: Date.now() / 1000 + 21600 });
+      if (pathname.includes('/uploads')) return answer({ id: 7, id_str: '7', error: null, status: 'Your activity is ready.', activity_id: 4711 });
+      return answer([]);
+    };
+  });
+  shell('svc wifi disable; svc data disable');
+  const back = await toStrava();
+  shell('svc wifi enable; svc data enable');
+  follow(back);
+  await until('the app', () => inFront());
+  await page.getByRole('switch', { name: /Send my rides/ }).waitFor();
+  await sleep(500);
+  shot('strava');
+  await fits();
+  await page.evaluate(() => (location.hash = '/history'));
+  await page.locator('.rows .row').first().click();
+  await button('Send to Strava').click();
+  await page.getByText(/^On Strava since/).waitFor();
+  assert.ok((await page.evaluate(() => window.asked)).includes('POST /api/v3/uploads'));
+});
+
 await step('opens links in the browser, and is still there afterwards', async () => {
   await page.evaluate(() => (location.hash = '/settings'));
   await page.getByRole('link', { name: "what's new" }).evaluate((a) => a.scrollIntoView({ block: 'center' }));

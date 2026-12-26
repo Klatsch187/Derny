@@ -14,6 +14,7 @@ import { RideChart } from '../charts/RideChart';
 import { spanLabel } from '../charts/Trends';
 import { EffortPicker } from '../components/Effort';
 import { Name } from '../components/Name';
+import { SendToStrava, StravaState } from '../components/SendToStrava';
 import { Velodrome } from '../components/Velodrome';
 import { ZoneBars } from '../components/ZoneBars';
 import { clock, longDay, one, time } from '../format';
@@ -114,6 +115,7 @@ export function RideDetail({ id }: { id: string }) {
           <Fact value={one(s.distance / 1000)} label="km on the flat" />
         </dl>
         <Reading ride={ride} />
+        <StravaState id={ride.id} />
         {!ride.demo && ride.workoutId?.startsWith(PLANNED) && plan.value && (
           <p class="soft">
             Part of your plan. <a href={href('/plan')}>See your week</a>
@@ -168,8 +170,9 @@ export function RideDetail({ id }: { id: string }) {
       <div class="actions detail-wide">
         {data && (
           <>
-            <button class="btn" onClick={() => saveFile(`${file}.fit`, encodeFit(ride, data), 'application/vnd.ant.fit')}>
-              Save .fit for Strava or Garmin
+            {!ride.demo && <SendToStrava ride={ride} data={data} file={file} />}
+            <button class="btn btn-line" onClick={() => saveFile(`${file}.fit`, encodeFit(ride, data), 'application/vnd.ant.fit')}>
+              Save .fit for Garmin and others
             </button>
             <button class="btn btn-line" onClick={() => saveFile(`${file}.csv`, encodeCsv(data), 'text/csv')}>
               Save .csv

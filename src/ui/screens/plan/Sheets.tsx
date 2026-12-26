@@ -14,17 +14,35 @@ import { toast } from '../../toast';
 const SPORTS: Sport[] = ['bike', 'run', 'swim', 'strength'];
 
 /** Writes down what was done without the trainer: for a session of the plan, or anything else. */
-export function LogSheet({ session: s, activity: a, onClose, onDelete }: { session?: Session; activity?: Activity; onClose(): void; onDelete?(): void }) {
+export function LogSheet({
+  session,
+  activity: a,
+  from,
+  onClose,
+  onSaved,
+  onDelete,
+}: {
+  session?: Session;
+  activity?: Activity;
+  /** Something recorded elsewhere, to start from. */
+  from?: { sport: Sport; date: string; minutes: number };
+  onClose(): void;
+  onSaved?(): void;
+  onDelete?(): void;
+}) {
   const today = todayKey();
-  const [sport, setSport] = useState<Sport>(a?.sport ?? s?.sport ?? 'run');
-  const [when, setWhen] = useState(a?.date ?? (s && s.date < today ? s.date : today));
+  const [other, setOther] = useState(false);
+  const s = other ? undefined : session;
+  const [sport, setSport] = useState<Sport>(a?.sport ?? s?.sport ?? from?.sport ?? 'run');
+  const [when, setWhen] = useState(a?.date ?? from?.date ?? (s && s.date < today ? s.date : today));
   const [name, setName] = useState(a?.name ?? '');
-  const [minutes, setMinutes] = useState<number | undefined>(a?.minutes ?? s?.minutes);
+  const [minutes, setMinutes] = useState<number | undefined>(a?.minutes ?? from?.minutes ?? s?.minutes);
   const [effort, setEffort] = useState(a?.effort ?? s?.effort ?? 0);
   const title = a ? a.name : s ? s.name : 'Log a session';
   const save = () => {
     if (!minutes || !effort) return;
     const label = s ? s.name : name.trim() || (sport === 'bike' ? 'Ride outside' : SPORT_NAME[sport]);
+    onSaved?.();
     void logActivity({ ...(a ? { id: a.id } : {}), date: when, sport, name: label, minutes, effort, ...((s ?? a?.sessionId) ? { sessionId: s?.id ?? a!.sessionId! } : {}) }).then(() => toast(s ? `${label} is done` : `Logged for ${day(when)}`));
     onClose();
   };
@@ -59,6 +77,11 @@ export function LogSheet({ session: s, activity: a, onClose, onDelete }: { sessi
       <button class="btn btn-main" disabled={!minutes || !effort} onClick={save}>
         {s && !a ? 'Mark as done' : 'Save'}
       </button>
+      {from && s && (
+        <button class="link small" onClick={() => setOther(true)}>
+          It was something else
+        </button>
+      )}
       {onDelete && (
         <button class="btn" onClick={onDelete}>
           Delete

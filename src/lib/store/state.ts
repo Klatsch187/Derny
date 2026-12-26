@@ -117,6 +117,10 @@ export async function putRide(ride: Ride, data: RideData | null, changed = true)
   if (changed && !ride.demo) onChange('ride');
 }
 
+/** Called with every ride this device has just recorded. */
+export let announceRide: (id: string) => void = () => {};
+export const whenRideIsSaved = (fn: typeof announceRide) => void (announceRide = fn);
+
 export const rideData = async (id: string) => (await db()).get('rideData', id);
 
 export async function updateRide(id: string, patch: Partial<Pick<Ride, 'name' | 'effort' | 'note'>>) {

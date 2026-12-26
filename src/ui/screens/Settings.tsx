@@ -10,6 +10,7 @@ import { config, connectRepo, disconnectRepo, lastSync, syncError, syncing, sync
 import { NumberField } from '../components/NumbersSheet';
 import { count, day, time } from '../format';
 import { toast } from '../toast';
+import { StravaSettings } from './StravaSettings';
 import { rangeText } from './WorkoutDetail';
 
 export function Settings() {
@@ -44,6 +45,11 @@ export function Settings() {
         <Toggle k="sound" title="Beeps" text="Count down the last three seconds of every step" />
         <Toggle k="voice" title="Spoken steps" text="Say what comes next, like “3 minutes at 240 watts”" />
         <Toggle k="autoPause" title="Pause when I stop pedalling" text="And carry on, easing back in, when I start again" />
+      </section>
+
+      <section>
+        <h2>Strava</h2>
+        <StravaSettings />
       </section>
 
       <section>

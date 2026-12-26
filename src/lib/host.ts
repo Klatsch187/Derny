@@ -44,6 +44,9 @@ export const host = {
     }
   },
 
+  /** Where Strava sends the rider back to after the sign-in. */
+  comeBack: () => `${location.origin}${location.pathname}`,
+
   canSpeak: () => typeof speechSynthesis !== 'undefined',
 
   say(text: string): void {
