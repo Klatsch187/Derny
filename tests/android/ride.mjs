@@ -32,15 +32,24 @@ async function until(what, check, seconds = 20) {
   throw new Error(`Waited ${seconds} s in vain for: ${what}. Last: ${last instanceof Error ? last.message : JSON.stringify(last)}`);
 }
 
-/** Waits for something on the screen, also outside the web page, and returns its place. */
-const find = (text, seconds = 15) =>
+/** Everything with a label on the screen, also outside the web page: [label, x, y]. */
+const labels = () =>
+  [...adb('exec-out', 'uiautomator', 'dump', '/dev/tty').toString().matchAll(/<node [^>]*>/g)].flatMap(([node]) => {
+    const label = node.match(/ text="([^"]*)"/)?.[1] || node.match(/ content-desc="([^"]*)"/)?.[1];
+    const b = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    return label && b ? [[label, (+b[1] + +b[3]) / 2, (+b[2] + +b[4]) / 2]] : [];
+  });
+
+/** Waits for a label and returns its place. */
+const find = (text, seconds = 25) =>
   until(`${text} on the screen`, () => {
-    const xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty').toString();
-    for (const m of xml.matchAll(/<node [^>]*>/g)) {
-      const label = m[0].match(/ text="([^"]*)"/)?.[1] || m[0].match(/ content-desc="([^"]*)"/)?.[1] || '';
-      const b = m[0].match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-      if (b && text.test(label)) return [(+b[1] + +b[3]) / 2, (+b[2] + +b[4]) / 2];
-    }
+    const all = labels();
+    const hit = all.find(([label]) => text.test(label));
+    if (hit) return [hit[1], hit[2]];
+    // A busy emulator complains about its own apps right after the start.
+    const wait = all.some(([label]) => /responding/.test(label)) && all.find(([label]) => /^wait$/i.test(label));
+    if (wait) shell(`input tap ${wait[1]} ${wait[2]}`);
+    throw new Error(`there is only ${all.map(([label]) => label.slice(0, 40)).join(' | ')}`);
   }, seconds);
 
 /** Taps something outside the web page, like a button in a system dialog. */
