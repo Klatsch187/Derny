@@ -3,7 +3,7 @@ import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { STRAVA_CONNECTION } from '../lib/features';
 import { host } from '../lib/host';
 import { session } from '../lib/ride/session';
-import { letGo } from '../lib/store/devices';
+import { letGo, lookAgain } from '../lib/store/devices';
 import { finishSignIn, isWayBack, signInPending } from '../lib/strava/link';
 import { go, path } from '../ui/router';
 import { startBluetooth } from './bluetooth';
@@ -71,7 +71,8 @@ export function startApp() {
 
   // Out of sight and no ride running: free the trainer and the strap for other apps.
   void App.addListener('appStateChange', ({ isActive }) => {
+    if (isActive) return lookAgain();
     const phase = session.value?.engine.phase.value;
-    if (!isActive && (!phase || phase === 'ready') && path.value !== '/health/check') letGo();
+    if ((!phase || phase === 'ready') && path.value !== '/health/check') letGo();
   });
 }

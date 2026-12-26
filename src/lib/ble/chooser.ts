@@ -5,8 +5,8 @@ import { type ReadonlySignal, signal } from '@preact/signals';
 export interface Found {
   id: string;
   name: string;
-  /** Signal strength in dBm; closer to zero is nearer. */
-  rssi: number;
+  /** Signal strength in dBm; closer to zero is nearer. Null for a device this phone is connected to already. */
+  rssi: number | null;
 }
 
 export interface Chooser {

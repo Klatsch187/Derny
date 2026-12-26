@@ -1,5 +1,5 @@
 """
-A KICKR and a heart rate strap as Bluetooth devices that an Android emulator can find and connect to.
+A KICKR, a heart rate strap and a COROS watch as Bluetooth devices that an Android emulator can find and connect to.
 
 Bumble (https://google.github.io/bumble) speaks real Bluetooth over the emulator's virtual radio, so
 the app is tested together with Android's own Bluetooth. The behaviour is the same as in
@@ -10,6 +10,7 @@ tests/e2e/fake-bluetooth.js. The test steers it over HTTP on port 9100:
     POST /heart?bpm=130
     POST /drop         cut the connection to the trainer
     POST /sleep?on=1   stop advertising, like a KICKR that nobody touches
+    POST /watch?awake=1&broadcast=1&bpm=130   the watch sleeps at first, so that it isn't in the way
 """
 
 import asyncio
@@ -43,11 +44,11 @@ class Peripheral:
     name: str
     address: str
     advertised: tuple[int, ...]
+    asleep = False
 
     def __init__(self):
         self.device: Device | None = None
         self.connections = []
-        self.asleep = False
 
     def services(self) -> list[Service]:
         raise NotImplementedError
@@ -170,6 +171,41 @@ class Strap(Peripheral):
             await self.device.notify_subscribers(self.beat, struct.pack('<BBH', 0x16, self.bpm, round(60 / self.bpm * 1024)))
 
 
+class Watch(Peripheral):
+    """Has a heart rate service but doesn't advertise it, only sends while broadcasting, and takes one connection."""
+
+    name = 'COROS PACE 3 1A2B3C'
+    address = 'F0:0D:CA:FE:00:03'
+    advertised = (0x180F, 0x180A, 0xFEE7)
+    asleep = True
+
+    def __init__(self):
+        super().__init__()
+        self.bpm = 72
+        self.broadcasting = False
+        self.wanted = False  # whether anybody has asked for the heart rate
+
+    def services(self):
+        self.beat = Characteristic(UUID.from_16_bits(0x2A37), NOTIFY, 0, b'')
+        self.beat.on('subscription', self._on_subscription)
+        level = Characteristic(UUID.from_16_bits(0x2A19), READ | NOTIFY, Characteristic.READABLE, bytes([54]))
+        return [Service(UUID.from_16_bits(0x180F), [level]), Service(UUID.from_16_bits(0x180D), [self.beat])]
+
+    def _on_subscription(self, _connection, notify: bool, _indicate: bool):
+        print(f'{self.name}: heart rate {"wanted" if notify else "not wanted any more"}', flush=True)
+        self.wanted = notify
+
+    def connected(self):
+        self.wanted = False
+
+    async def second(self):
+        if self.connections and self.broadcasting:
+            await self.device.notify_subscribers(self.beat, bytes([0x00, self.bpm]))
+
+    def state(self):
+        return {'connected': len(self.connections), 'wanted': self.wanted}
+
+
 async def heartbeat(*peripherals):
     while True:
         await asyncio.sleep(1)
@@ -180,9 +216,9 @@ async def heartbeat(*peripherals):
                 print(f'{p.name}: {type(e).__name__} {e}', flush=True)
 
 
-def controls(kickr: Kickr, strap: Strap) -> web.Application:
+def controls(kickr: Kickr, strap: Strap, watch: Watch) -> web.Application:
     async def state(_):
-        return web.json_response(kickr.state() | {'strap': len(strap.connections)})
+        return web.json_response(kickr.state() | {'strap': len(strap.connections), 'watch': watch.state()})
 
     async def legs(r):
         kickr.legs = int(r.query['rpm'])
@@ -200,21 +236,29 @@ def controls(kickr: Kickr, strap: Strap) -> web.Application:
         await kickr.set_asleep(r.query['on'] == '1')
         return web.Response(text='ok')
 
+    async def wear(r):
+        watch.bpm = int(r.query.get('bpm', watch.bpm))
+        watch.broadcasting = r.query.get('broadcast', '1' if watch.broadcasting else '0') == '1'
+        if 'awake' in r.query:
+            await watch.set_asleep(r.query['awake'] != '1')
+        return web.Response(text='ok')
+
     app = web.Application()
-    app.add_routes([web.get('/state', state), web.post('/legs', legs), web.post('/heart', heart), web.post('/drop', drop), web.post('/sleep', sleep)])
+    app.add_routes([web.get('/state', state), web.post('/legs', legs), web.post('/heart', heart), web.post('/drop', drop), web.post('/sleep', sleep), web.post('/watch', wear)])
     return app
 
 
 async def main(radio: str):
-    kickr, strap = Kickr(), Strap()
-    async with await open_transport(f'{radio}name=kickr') as a, await open_transport(f'{radio}name=strap') as b:
+    kickr, strap, watch = Kickr(), Strap(), Watch()
+    async with await open_transport(f'{radio}name=kickr') as a, await open_transport(f'{radio}name=strap') as b, await open_transport(f'{radio}name=watch') as c:
         await kickr.start(a.source, a.sink)
         await strap.start(b.source, b.sink)
-        runner = web.AppRunner(controls(kickr, strap))
+        await watch.start(c.source, c.sink)
+        runner = web.AppRunner(controls(kickr, strap, watch))
         await runner.setup()
         await web.TCPSite(runner, '127.0.0.1', 9100).start()
         print('ready', flush=True)
-        beat = asyncio.create_task(heartbeat(kickr, strap))
+        beat = asyncio.create_task(heartbeat(kickr, strap, watch))
         await a.source.terminated
         beat.cancel()
 

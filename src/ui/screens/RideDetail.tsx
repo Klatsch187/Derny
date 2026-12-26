@@ -150,7 +150,7 @@ export function RideDetail({ id }: { id: string }) {
       ) : (
         <section>
           <h2>Heart rate zones</h2>
-          <p class="soft">No heart rate on this ride. Connect a strap before you start and it will show up here.</p>
+          <p class="soft">No heart rate on this ride. Connect a strap or a COROS watch before you start and it will show up here.</p>
         </section>
       )}
 

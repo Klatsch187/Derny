@@ -1,7 +1,8 @@
 /**
- * Stands in for navigator.bluetooth, with a KICKR and a heart rate strap that behave like the real ones
- * at the byte level. It is as strict as Chrome and the trainer are:
- *  - the picker only opens from a tap
+ * Stands in for navigator.bluetooth, with a KICKR, a heart rate strap and a COROS watch that behave like the
+ * real ones at the byte level. It is as strict as Chrome and the trainer are:
+ *  - the picker only opens from a tap, and only lists what fits the filters
+ *  - a page only gets to services it has named in its request
  *  - one GATT operation at a time per device
  *  - no replies until indications are on, no control until it was requested
  *  - every connection hands out new characteristic objects; old ones are dead
@@ -75,6 +76,7 @@
         disconnect: () => this.lose(),
         getPrimaryService: async (s) => {
           if (!this.gatt.connected) throw err('NetworkError', 'GATT Server is disconnected.');
+          if (!this.allowed.has(uuid(s))) throw err('SecurityError', "Origin is not allowed to access the service. Tip: Add the service UUID to 'optionalServices' in requestDevice() options.");
           await wait(8);
           const chars = this.chars.get(uuid(s));
           if (!chars) throw err('NotFoundError', `No Services matching UUID ${uuid(s)} found in Device.`);
@@ -97,10 +99,15 @@
     }
   }
 
+  /** What the picker would show for these options. */
+  const fits = (device, options) =>
+    options.filters.some((f) => (f.services ?? []).every((s) => device.advertised.includes(s)) && (!f.namePrefix || device.name.startsWith(f.namePrefix)));
+
   const lo = (n) => n & 255;
   const hi = (n) => (n >> 8) & 255;
 
   class Kickr extends Device {
+    advertised = [0x1818, 0x1826];
     legs = { on: false, rpm: 90 };
     power = 0;
     rpm = 0;
@@ -167,6 +174,7 @@
   }
 
   class Strap extends Device {
+    advertised = [0x180d];
     bpm = 60;
     swing = 0; // ms added to every other beat
     n = 0;
@@ -183,12 +191,32 @@
     }
   }
 
+  /** Has a heart rate service but doesn't advertise it, only sends with “Broadcast HR” on, and never beat intervals. */
+  class Watch extends Device {
+    advertised = [0x180f, 0x180a, 0xfee7];
+    bpm = 72;
+    broadcasting = false;
+    services() {
+      this.hr = new Characteristic(this, 0x2a37, {});
+      return new Map([
+        [uuid(0x180d), [this.hr]],
+        [uuid(0x180f), [new Characteristic(this, 0x2a19, { read: () => [54] })]],
+      ]);
+    }
+    second() {
+      if (this.broadcasting) this.hr.push([0x00, this.bpm]);
+    }
+  }
+
   const kickr = new Kickr('KICKR CORE 2 A1B2', 'k1');
   const strap = new Strap('TICKR 9F', 's1');
+  const watch = new Watch('COROS PACE 3 1A2B3C', 'w1');
 
   window.fake = {
     kickr,
     strap,
+    watch,
+    heart: 'strap', // what the rider picks for the heart rate
     requests: [],
     cancelNext: false,
     turnedOff: false, // Bluetooth on the phone or laptop itself
@@ -212,7 +240,10 @@
           window.fake.cancelNext = false;
           throw err('NotFoundError', 'User cancelled the requestDevice() chooser.');
         }
-        return options.filters.some((f) => f.services?.includes(0x180d)) ? strap : kickr;
+        const pick = !options.filters.some((f) => f.services?.includes(0x180d)) ? kickr : window.fake.heart === 'watch' ? watch : strap;
+        if (!fits(pick, options)) throw err('NotFoundError', `${pick.name} is not in the list, so the user cancelled the requestDevice() chooser.`);
+        pick.allowed = new Set([...options.filters.flatMap((f) => f.services ?? []), ...(options.optionalServices ?? [])].map(uuid));
+        return pick;
       },
     },
   });

@@ -5,6 +5,7 @@ import { cleanRr, rmssd } from '../../lib/metrics/heart';
 import { mean } from '../../lib/metrics/power';
 import { heartRate, startDemo, strap, usingDemo } from '../../lib/store/devices';
 import { saveBody } from '../../lib/store/state';
+import { BodySheet } from '../components/BodySheet';
 import { Devices } from '../components/Devices';
 import { Velodrome } from '../components/Velodrome';
 import { clock } from '../format';
@@ -26,7 +27,15 @@ export function MorningCheck() {
   const [t, setT] = useState(0);
   const beats = useRef<Beat[]>([]);
   const [ref, { width }] = useSize<HTMLDivElement>();
-  const on = strap.value.state.value === 'on';
+  const [byHand, setByHand] = useState(false);
+  const sensor = strap.value;
+  const on = sensor.state.value === 'on';
+  // Watches send how fast the heart beats, but not when.
+  const useless = on && sensor.beats.value === false;
+  const unsure = sensor.watch.value && sensor.beats.value === null;
+  useEffect(() => {
+    if (useless) setPhase((p) => (p === 'running' ? 'before' : p));
+  }, [useless]);
 
   useEffect(() => {
     if (phase !== 'running') return;
@@ -82,11 +91,20 @@ export function MorningCheck() {
             plain
           >
             <div class="call">
-              {phase === 'before' && (
+              {phase === 'before' && useless && (
+                <>
+                  <p class="call-big num">No HRV</p>
+                  <p>Your {sensor.watch.value ? 'watch' : 'sensor'} only sends your heart rate. HRV is about the time between the beats.</p>
+                  <button class="btn btn-main" onClick={() => setByHand(true)}>
+                    Enter it yourself
+                  </button>
+                </>
+              )}
+              {phase === 'before' && !useless && (
                 <>
                   <p class="call-big num">{on && live ? `${live}` : 'Two minutes'}</p>
-                  <p>{on ? (live ? 'beats per minute. Ready when you are.' : 'Waiting for your heartbeat.') : 'Put on your heart rate strap and connect it below.'}</p>
-                  <button class="btn btn-main" disabled={!on || !live} onClick={() => setPhase('running')}>
+                  <p>{on ? (live ? `beats per minute. ${unsure ? 'One moment.' : 'Ready when you are.'}` : 'Waiting for your heartbeat.') : 'Put on your heart rate strap and connect it below.'}</p>
+                  <button class="btn btn-main" disabled={!on || !live || unsure} onClick={() => setPhase('running')}>
                     Start
                   </button>
                 </>
@@ -138,13 +156,26 @@ export function MorningCheck() {
           <Devices only="strap" />
           {!on && (
             <p class="small soft">
-              No strap yet?{' '}
+              No strap yet? Your watch may measure HRV at night.{' '}
+              <button class="link" onClick={() => setByHand(true)}>
+                Enter it yourself
+              </button>{' '}
+              or{' '}
               <button class="link" onClick={startDemo}>
-                See it with a demo heart
+                see the check with a demo heart
               </button>
             </p>
           )}
         </div>
+      )}
+      {byHand && (
+        <BodySheet
+          title="Enter your HRV"
+          fields={['hrv', 'restingHr']}
+          note="In the COROS app you find it under Progress > Overnight HRV. Stay with one way of measuring, because night and morning values differ."
+          onSaved={() => go('/health')}
+          onClose={() => setByHand(false)}
+        />
       )}
       {phase === 'done' && good && (
         <p class="soft">

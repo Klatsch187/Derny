@@ -1,6 +1,6 @@
 {
   "name": "derny",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "Indoor training app for the Wahoo KICKR: runs my workouts over Bluetooth and tracks rides and health metrics",

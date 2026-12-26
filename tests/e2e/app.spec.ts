@@ -48,6 +48,28 @@ test('does not trust a morning check with gaps', async ({ app: page }) => {
   await expect(page.getByRole('button', { name: 'Save for today' })).toBeHidden();
 });
 
+test('takes HRV by hand when a watch can’t measure it here', async ({ app: page }) => {
+  await page.goto('/#/health/check');
+  await page.evaluate(() => {
+    window.fake.heart = 'watch';
+    window.fake.watch.broadcasting = true;
+  });
+  await connect(page, 'Heart rate');
+  await seconds(page, 2);
+  await expect(page.getByText('beats per minute. One moment.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
+  await seconds(page, 9);
+  await expect(page.getByText('Your watch only sends your heart rate.')).toBeVisible();
+  await page.getByRole('button', { name: 'Enter it yourself' }).first().click();
+  await seconds(page, 0.1);
+  await expect(page.getByText('Progress > Overnight HRV')).toBeVisible();
+  await page.getByLabel('HRV (RMSSD)').fill('61');
+  await page.getByLabel('Resting heart rate').fill('49');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Health' })).toBeVisible();
+  await expect(page.locator('.chart', { hasText: 'Heart rate variability' })).toContainText('61 ms');
+});
+
 test('imports a Zwift workout, edits it by tapping and exports it again', async ({ app: page }) => {
   const zwo = `<?xml version="1.0"?><workout_file><name>From Zwift</name><description>Two &amp; a half</description><workout>
     <Warmup Duration="600" PowerLow="0.45" PowerHigh="0.75"/><IntervalsT Repeat="3" OnDuration="60" OffDuration="60" OnPower="1.2" OffPower="0.5"/>

@@ -11,6 +11,8 @@ import { STRAVA_CONNECTION } from '../../src/lib/features.ts';
 process.env.PLAYWRIGHT_SKIP_NAVIGATION_CHECK = '1';
 
 const APP = 'io.github.klatsch187.derny';
+const TWIN = `${APP}.twin`; // another app, as far as Android is concerned
+const [twinApk, releaseApk] = process.argv.slice(2);
 const OUT = 'tests/android/out';
 mkdirSync(OUT, { recursive: true });
 
@@ -65,10 +67,10 @@ async function tapSystem(text) {
 const inFront = (app = APP) => shell('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity"').includes(app);
 
 let device;
-async function open() {
-  shell(`am start -W -n ${APP}/.MainActivity`);
+async function open(app = APP) {
+  shell(`am start -W -n ${app}/${APP}.MainActivity`);
   device ??= (await _android.devices())[0];
-  const page = await (await device.webView({ pkg: APP })).page();
+  const page = await (await device.webView({ pkg: app })).page();
   page.setDefaultTimeout(20_000);
   page.on('console', (m) => m.type() === 'error' && console.log('  [page]', m.text()));
   page.on('pageerror', (e) => console.log('  [page error]', e.message));
@@ -363,6 +365,68 @@ await step('keeps going when the system text size changes', async () => {
   shell('settings put system font_scale 1.0');
 });
 
+await step('shares a COROS watch with the app it belongs to', async () => {
+  const COROS = 'COROS PACE 3 1A2B3C';
+  const watch = async () => (await kickr()).watch;
+  adb('install', '-r', twinApk);
+  for (const p of ['SCAN', 'CONNECT']) shell(`pm grant ${TWIN} android.permission.BLUETOOTH_${p}`);
+  await kickr('watch?awake=1');
+
+  // The other app connects first, and from then on the watch can't be found any more.
+  const other = await open(TWIN);
+  await other.evaluate(async (name) => {
+    const ble = window.Capacitor.Plugins.BluetoothLe;
+    await ble.initialize({ androidNeverForLocation: true });
+    const found = new Promise((ok) => void ble.addListener('onScanResult', (r) => (r.localName ?? r.device.name) === name && ok(r.device.deviceId)));
+    await ble.requestLEScan({ allowDuplicates: true, scanMode: 2 });
+    const deviceId = await found;
+    await ble.stopLEScan();
+    await ble.connect({ deviceId, timeout: 15000 });
+  }, COROS);
+  assert.deepEqual(await watch(), { connected: 1, wanted: false });
+
+  shell(`am start -W -n ${APP}/.MainActivity`);
+  await page.evaluate(() => (location.hash = '/'));
+  await button('Ride this').click();
+  await row('TICKR 9F').getByRole('button', { name: 'Disconnect' }).click();
+  await row('Heart rate').getByRole('button', { name: 'Connect' }).click();
+  const hit = button(COROS, false);
+  await hit.getByText('paired').waitFor();
+  await sleep(600);
+  shot('watch-in-the-list');
+  await hit.click();
+  await row(COROS).getByText('No heartbeat yet').waitFor();
+  shot('watch-silent');
+  await fits();
+  assert.deepEqual(await watch(), { connected: 1, wanted: true }, 'both use the same connection');
+  await kickr('watch?broadcast=1&bpm=93');
+  await row(COROS).getByText('93 bpm, battery 54%').waitFor();
+  shot('watch');
+
+  // Out of sight, Derny lets go, and the other app keeps its connection.
+  shell('input keyevent KEYCODE_HOME');
+  await until('the watch is left alone', async () => !(await watch()).wanted);
+  await sleep(3000);
+  assert.deepEqual(await watch(), { connected: 1, wanted: false });
+  await kickr('watch?bpm=101');
+  shell(`am start -W -n ${APP}/.MainActivity`);
+  await row(COROS).getByText('101 bpm').waitFor(); // comes back by itself
+
+  // The other app is closed for good. Derny doesn't mind, and finds the watch without it too.
+  shell(`am force-stop ${TWIN}`);
+  await kickr('watch?bpm=112');
+  await row(COROS).getByText('112 bpm').waitFor();
+  shell('input keyevent KEYCODE_HOME');
+  await until('no connection', async () => (await watch()).connected === 0);
+  await kickr('watch?bpm=64');
+  shell(`am start -W -n ${APP}/.MainActivity`);
+  await row(COROS).getByText('64 bpm').waitFor({ timeout: 40_000 });
+  assert.deepEqual(await watch(), { connected: 1, wanted: true });
+  shell(`pm uninstall ${TWIN}`);
+  shell('input keyevent KEYCODE_BACK');
+  await button('Ride this').waitFor();
+});
+
 // Switched off for now, see BACKLOG.md.
 if (STRAVA_CONNECTION) {
   /** Looks up what the app has stored under a name. */
@@ -449,9 +513,9 @@ await step('opens links in the browser, and is still there afterwards', async ()
   await find(/^Save backup$/); // not with Playwright, which still waits for the page that went to the browser
 });
 
-if (process.argv[2]) {
+if (releaseApk) {
   await step('installs as an update, and everything is still there', async () => {
-    adb('install', '-r', process.argv[2]);
+    adb('install', '-r', releaseApk);
     shell(`am start -W -n ${APP}/.MainActivity`);
     await find(/^Ride this$/, 40);
     await find(/^Emulator$/);

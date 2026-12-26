@@ -70,6 +70,8 @@ jobs:
           DERNY_TEST=1 npx cap sync android
           (cd android && ./gradlew --no-daemon assembleRelease)
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Derny-test.apk"
+          (cd android && DERNY_TWIN=1 ./gradlew --no-daemon assembleRelease)
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Derny-twin.apk"
 
       - name: Build the app
         run: |
@@ -97,7 +99,7 @@ jobs:
           ram-size: 4096M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -packet-streamer-endpoint default
-          script: tests/android/run.sh "$RUNNER_TEMP/Derny-test.apk" Derny.apk
+          script: tests/android/run.sh "$RUNNER_TEMP/Derny-test.apk" "$RUNNER_TEMP/Derny-twin.apk" Derny.apk
       - uses: actions/upload-artifact@v7
         if: always()
         with:

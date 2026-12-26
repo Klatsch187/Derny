@@ -46,6 +46,7 @@ export abstract class BleLink {
   readonly problem = signal<string | null>(null);
   /** True while waiting for the device used last to wake up or come into range. */
   readonly looking = signal(false);
+  readonly gaveUp = signal(false);
 
   private device: BluetoothDevice | null = null;
   private wanted = false;
@@ -58,11 +59,13 @@ export abstract class BleLink {
   protected abstract request(): RequestDeviceOptions;
   protected abstract setup(server: BluetoothRemoteGATTServer): Promise<void>;
   protected teardown(): void {}
+  protected readonly noAnswer: string = 'It did not answer. Move closer and wake it up by turning the pedals.';
 
   /** Opens the device picker. In a browser this must be called from a tap or click. */
   async choose(): Promise<boolean> {
     this.stopLooking();
     this.problem.value = null;
+    this.gaveUp.value = false;
     const before = this.state.value;
     this.state.value = 'choosing';
     let device: BluetoothDevice;
@@ -73,6 +76,7 @@ export abstract class BleLink {
       const err = e as DOMException;
       // Browsers use NotFoundError for a closed picker, but also when Bluetooth is off or not allowed.
       if (err.name !== 'AbortError' && !/cancel/i.test(err.message)) this.problem.value = explain(err);
+      else this.gaveUp.value = this.state.value === 'off';
       return false;
     }
     this.sentAway = false;
@@ -89,6 +93,7 @@ export abstract class BleLink {
     this.name.value = device.name || 'Unnamed device';
     this.state.value = 'connecting';
     this.problem.value = null;
+    this.gaveUp.value = false;
     const generation = ++this.generation;
     try {
       await this.open(generation, patience);
@@ -177,7 +182,7 @@ export abstract class BleLink {
 
   private async open(generation: number, patience = CONNECT_MS) {
     const gatt = this.device!.gatt!;
-    const server = await withTimeout(gatt.connect(), patience, 'It did not answer. Move closer and wake it up by turning the pedals.');
+    const server = await withTimeout(gatt.connect(), patience, this.noAnswer);
     if (generation !== this.generation) return;
     await withTimeout(
       this.setup(server),

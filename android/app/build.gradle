@@ -13,7 +13,8 @@ android {
     namespace = "io.github.klatsch187.derny"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "io.github.klatsch187.derny"
+        // The test installs a second one that plays another app on the same phone.
+        applicationId "io.github.klatsch187.derny" + (System.getenv('DERNY_TWIN') ? '.twin' : '')
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode major * 10000 + minor * 100 + patch

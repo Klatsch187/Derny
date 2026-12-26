@@ -341,11 +341,14 @@
   background: var(--chalk);
   color: var(--ink);
 }
-.device-problem {
+.device-problem,
+.device-help {
   flex-basis: 100%;
   font-size: 14.5px;
-  font-weight: 600;
   line-height: 1.3;
+}
+.device-problem {
+  font-weight: 600;
 }
 
 /* The smallest phones: every line has to count. */

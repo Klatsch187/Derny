@@ -2,14 +2,12 @@ import { useMemo, useState } from 'preact/hooks';
 import { addDays, dayKey } from '../../lib/metrics/form';
 import { estimateVo2max } from '../../lib/metrics/heart';
 import { readiness, usualRange } from '../../lib/metrics/ready';
-import { body, form, profile, realRides, saveBody } from '../../lib/store/state';
+import { body, form, profile, realRides } from '../../lib/store/state';
 import type { BodyEntry } from '../../lib/store/types';
 import { FormChart, TrendChart } from '../charts/Trends';
-import { NumberField } from '../components/NumbersSheet';
-import { Sheet } from '../components/Sheet';
+import { BodySheet } from '../components/BodySheet';
 import { date, one } from '../format';
 import { href } from '../router';
-import { toast } from '../toast';
 
 type Key = 'hrv' | 'restingHr' | 'weight' | 'sleep';
 
@@ -64,7 +62,7 @@ export function Health() {
         {hrv.length ? (
           <TrendChart title="Heart rate variability" unit="ms" points={hrv} days={days} band={hrvRange} note={hrvRange ? 'The band is your usual range. A few days below it often mean stress, illness or hard training.' : 'After ten mornings you will see your usual range here.'} />
         ) : (
-          <Soon title="Heart rate variability">Two quiet minutes with your heart rate strap in the morning. More variation between beats usually means you are recovered.</Soon>
+          <Soon title="Heart rate variability">Two quiet minutes with a heart rate strap in the morning, or the number your watch measured at night. More variation between beats usually means you are recovered.</Soon>
         )}
         {rest.length ? <TrendChart title="Resting heart rate" unit="bpm" points={rest} days={days} band={restRange} /> : <Soon title="Resting heart rate">The morning check measures it along with HRV.</Soon>}
         {weight.length ? (
@@ -76,7 +74,7 @@ export function Health() {
         <Estimate />
       </div>
       <p class="small faint">These numbers are for training, not for diagnosis. If something about your heart worries you, see a doctor.</p>
-      {logging && <LogSheet onClose={() => setLogging(false)} />}
+      {logging && <BodySheet onClose={() => setLogging(false)} />}
     </div>
   );
 }
@@ -107,38 +105,5 @@ function Estimate() {
         </p>
       </div>
     </div>
-  );
-}
-
-function LogSheet({ onClose }: { onClose(): void }) {
-  const today = dayKey(new Date());
-  const [day, setDay] = useState(today);
-  const before = body.value.find((b) => b.date === day);
-  const [v, setV] = useState<Partial<Record<Key, number | undefined>>>({});
-  const field = (k: Key) => (x: number | undefined) => setV((o) => ({ ...o, [k]: x }));
-  return (
-    <Sheet title="Log numbers" onClose={onClose}>
-      <label class="field">
-        <span>Day</span>
-        <input class="input" type="date" value={day} max={today} onChange={(e) => (setDay(e.currentTarget.value || today), setV({}))} />
-      </label>
-      <div class="pair" key={day}>
-        <NumberField label="Weight" unit="kg" value={before?.weight} min={30} max={200} step={0.1} onChange={field('weight')} />
-        <NumberField label="Sleep" unit="h" value={before?.sleep} min={0} max={16} step={0.1} onChange={field('sleep')} />
-        <NumberField label="Resting heart rate" unit="bpm" value={before?.restingHr} min={30} max={110} onChange={field('restingHr')} />
-        <NumberField label="HRV (RMSSD)" unit="ms" value={before?.hrv} min={5} max={250} onChange={field('hrv')} />
-      </div>
-      <p class="small soft">Leave out what you didn't measure.</p>
-      <button
-        class="btn btn-main"
-        disabled={!Object.keys(v).length}
-        onClick={() => {
-          void saveBody(day, v).then(() => toast(`Logged for ${date(day)}`));
-          onClose();
-        }}
-      >
-        Save
-      </button>
-    </Sheet>
   );
 }

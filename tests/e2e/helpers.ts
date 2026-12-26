@@ -3,6 +3,8 @@ import { expect, test as base, type Page } from '@playwright/test';
 export interface FakeDevices {
   kickr: { targets: number[]; log: { bytes: number[] }[]; refuseControl: boolean; mute: boolean; outOfRange: boolean; withCadence: boolean; loseWrites: number; bridge: number; controlled: boolean; lose(): void; load: { kind: string; watts?: number; grade?: number } };
   strap: { bpm: number; swing: number; lose(): void; outOfRange: boolean };
+  watch: { bpm: number; broadcasting: boolean; lose(): void };
+  heart: 'strap' | 'watch';
   requests: RequestDeviceOptions[];
   cancelNext: boolean;
   turnedOff: boolean;

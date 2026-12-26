@@ -49,13 +49,23 @@ export function connectStrap() {
   return ble.strap.connectOrChoose();
 }
 
-/** Looks for the devices used last, and connects when they wake up. Returns a way to stop looking. */
+/** What the screens in front need. */
+const wanted = new Set<('trainer' | 'strap')[]>();
+
+/** Looks for the devices used last, and connects when they wake up. Returns what to do when the screen closes. */
 export function rejoinDevices(which: ('trainer' | 'strap')[]) {
   if (usingDemo.peek()) return () => {};
+  wanted.add(which);
   for (const w of which) void ble[w].rejoin();
-  return () => {
-    for (const w of which) ble[w].stopLooking();
+  return (keepLooking = false) => {
+    wanted.delete(which);
+    if (!keepLooking) for (const w of which) ble[w].stopLooking();
   };
+}
+
+/** The app is back in front, after it let go of the devices. */
+export function lookAgain() {
+  for (const which of wanted) for (const w of which) void ble[w].rejoin();
 }
 
 /** Frees the devices for other apps. Derny finds them again. */

@@ -10,7 +10,7 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 
 **[Download for Android](https://github.com/Klatsch187/Derny/releases/latest/download/Derny.apk)** or **[open it in the browser](https://klatsch187.github.io/Derny/)**
 
-**Status:** tested with a simulated KICKR, also on emulators with Android 15, 16 and 17 over Android's own Bluetooth. Not yet with a real KICKR.
+**Status:** tested with a simulated KICKR, also on emulators with Android 15, 16 and 17 over Android's own Bluetooth. Not yet with a real KICKR or a real COROS watch.
 
 ## What it does
 
@@ -19,6 +19,7 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 - Controls the trainer's resistance (ERG mode) from workouts you write in a few lines of text
 - Imports `.zwo`, `.erg` and `.mrc` files, exports `.zwo`
 - Shows time, power, target, cadence and heart rate large enough to read from the saddle
+- Takes your heart rate from a strap or a [COROS watch](#with-a-coros-watch)
 - Waits for your first pedal stroke, pauses when you stop, eases back in when you go on
 - Reconnects by itself, and picks up a ride after a crash or an empty battery
 - Records every second and exports `.fit` (Strava, Garmin, intervals.icu) and `.csv`
@@ -28,7 +29,7 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 - Has a ramp test and a 20-minute test that suggest your FTP
 - Works offline, and can commit every ride to a private GitHub repository
 
-The Android app also finds your KICKR and strap again by itself, keeps riding while you use other apps, and can shrink to a small window on top of them.
+The Android app also finds your KICKR and your strap or watch again by itself, keeps riding while you use other apps, and can shrink to a small window on top of them.
 
 ## Get it
 
@@ -69,7 +70,7 @@ This opens `http://localhost:4173`, with Node 22.12 or newer. Bluetooth works th
 1. Set your FTP, weight and maximum heart rate. If you don't know your FTP, ride the "FTP ramp test" workout.
 2. Close Zwift, the Wahoo app and anything else that may hold the trainer.
 3. Turn the pedals so the KICKR wakes up, pick a workout, press "Ride this" and then "Connect". Choose the KICKR in the list.
-4. Connect a heart rate strap the same way, if you have one.
+4. Connect a heart rate strap the same way, if you have one. A [COROS watch](#with-a-coros-watch) works too.
 5. Press "Start" and pedal.
 
 The screen stays on by itself. In the Android app you can switch to other apps during the ride: Derny shrinks to a small window, and goes on even if you close that. In a browser, keep Derny in front.
@@ -77,6 +78,17 @@ The screen stays on by itself. In the Android app you can switch to other apps d
 On a laptop you can put the numbers in a small window too, and use the keyboard: space pauses, left and right change the step, up and down the intensity.
 
 There is a demo trainer on the start screen if you want to look around without a bike.
+
+### With a COROS watch
+
+1. On the watch, hold the back button and open "Broadcast HR".
+2. In Derny, press "Connect" next to "Heart rate" and choose the watch.
+
+The watch only talks to one device at a time. In the Android app, Derny shares the connection that the COROS app on the same phone has. For a browser on a laptop, switch off Bluetooth on your phone first, or the watch won't be in the list.
+
+"Broadcast HR" doesn't work while the watch itself is connected to a sensor, so leave the KICKR to Derny.
+
+A watch usually only sends how fast your heart beats, not the time from beat to beat. Then the morning check can't measure HRV with it, and Derny tells you. Enter last night's number instead; the COROS app shows it under Progress > Overnight HRV.
 
 ## Training plans
 
@@ -148,6 +160,7 @@ They are for training, not for diagnosis.
 - **"Another app is controlling the trainer."** Only one app can control it. Close the others completely.
 - **A pairing request appears.** Accept it, then connect again.
 - **Heart rate:** straps connect directly. A strap that is paired with the KICKR in the Wahoo app (KICKR Bridge) is picked up from the trainer.
+- **The COROS watch is connected but sends nothing,** although "Broadcast HR" is open: close the COROS app completely, in Android's settings under Apps > COROS > Force stop.
 
 ## Development
 
@@ -169,7 +182,7 @@ npm run build      # into dist/
 | `src/lib/strava` | the connection to Strava, switched off for now ([backlog](BACKLOG.md)) |
 | `src/ui` | screens, charts, the velodrome |
 | `src/native`, `android` | what the Android app does differently, and its shell ([Capacitor](https://capacitorjs.com)) |
-| `tests/e2e/fake-bluetooth.js` | the simulated KICKR and heart rate strap for browsers |
+| `tests/e2e/fake-bluetooth.js` | the simulated KICKR, heart rate strap and COROS watch for browsers |
 | `tests/android/kickr.py` | the same as real Bluetooth devices, for the Android emulator |
 
 The trainer is controlled through the standard Fitness Machine Service (FTMS): request control, start, then a target power whenever it changes. No Wahoo-specific commands are used, so other FTMS trainers should work too.

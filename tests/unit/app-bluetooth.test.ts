@@ -10,6 +10,8 @@ const phone = vi.hoisted(() => {
     turnsOn: true,
     awake: new Set<string>(),
     linked: new Set<string>(),
+    /** Connected to this phone by another app. Then a device doesn't advertise, but its connection can be shared. */
+    elsewhere: new Set<string>(),
     log: [] as string[],
     scans: 0,
     asked: 0,
@@ -25,6 +27,7 @@ const phone = vi.hoisted(() => {
   const DEVICES: Record<string, { name: string; services: number[]; chars: Record<number, number[]> }> = {
     K1: { name: 'KICKR CORE 2 A1B2', services: [0x1818, 0x1826], chars: { 0x1826: [0x2ad2, 0x2ad9, 0x2ad8], 0x1818: [0x2a63] } },
     S1: { name: 'TICKR 9F', services: [0x180d], chars: { 0x180d: [0x2a37], 0x180f: [0x2a19] } },
+    W1: { name: 'COROS PACE 3 1A2B3C', services: [0x180f, 0x180a, 0xfee7], chars: { 0x180d: [0x2a37], 0x180f: [0x2a19] } },
     X1: { name: 'Somebody’s headphones', services: [0x110b], chars: {} },
   };
   const busy = async <T>(id: string, name: string, job: () => T): Promise<T> => {
@@ -37,7 +40,7 @@ const phone = vi.hoisted(() => {
     return job();
   };
   const air = () => {
-    for (const id of state.awake) if (!state.linked.has(id)) state.listener?.({ device: { deviceId: id, name: DEVICES[id]!.name }, uuids: DEVICES[id]!.services.map(uuid), rssi: -55 });
+    for (const id of state.awake) if (!state.linked.has(id) && !state.elsewhere.has(id)) state.listener?.({ device: { deviceId: id, name: DEVICES[id]!.name }, uuids: DEVICES[id]!.services.map(uuid), rssi: -55 });
   };
   const BleClient = {
     disableQueue() {},
@@ -65,7 +68,7 @@ const phone = vi.hoisted(() => {
     },
     async connect(id: string, lost: () => void) {
       await wait(state.slowConnect);
-      if (!state.awake.has(id)) throw new Error('Connection timeout.');
+      if (!state.awake.has(id) && !state.elsewhere.has(id)) throw new Error('Connection timeout.');
       state.linked.add(id);
       state.lost.set(id, lost);
       state.log.push(`${id} connect`);
@@ -73,6 +76,11 @@ const phone = vi.hoisted(() => {
     async disconnect(id: string) {
       state.linked.delete(id);
       state.log.push(`${id} disconnect`);
+    },
+    getConnectedDevices: async () => [...new Set([...state.linked, ...state.elsewhere])].map((id) => ({ deviceId: id, name: DEVICES[id]!.name })),
+    async stopNotifications(id: string, _s: string, c: string) {
+      state.notify.delete(`${id} ${c.slice(4, 8)}`);
+      state.log.push(`${id} quiet ${c.slice(4, 8)}`);
     },
     getServices: async (id: string) => Object.entries(DEVICES[id]!.chars).map(([s, c]) => ({ uuid: uuid(+s), characteristics: c.map((x) => ({ uuid: uuid(x) })) })),
     startNotifications: (id: string, _s: string, c: string, fn: (v: DataView) => void) => busy(id, `notify ${c.slice(4, 8)}`, () => void state.notify.set(`${id} ${c.slice(4, 8)}`, fn)),
@@ -112,7 +120,7 @@ describe('Bluetooth in the Android app', () => {
     startBluetooth();
     host.app = true;
     store.clear();
-    Object.assign(s, { allowed: true, on: true, turnsOn: true, awake: new Set(['K1', 'S1', 'X1']), linked: new Set(), log: [], scans: 0, asked: 0, askedForOn: 0, slowConnect: 20 });
+    Object.assign(s, { allowed: true, on: true, turnsOn: true, awake: new Set(['K1', 'S1', 'X1']), linked: new Set(), elsewhere: new Set(), log: [], scans: 0, asked: 0, askedForOn: 0, slowConnect: 20 });
   });
 
   it('lists fitting devices only, connects and controls', async () => {
@@ -256,6 +264,70 @@ describe('Bluetooth in the Android app', () => {
     s.switched(true);
     await until(() => t.state.value === 'on');
     t.disconnect();
+  });
+
+  it('finds a COROS watch by its name, and knows whether it sends anything', async () => {
+    s.awake.add('W1');
+    const h = new BleStrap(memory());
+    const done = h.choose();
+    await until(() => chooser.value?.found.value.length === 2);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(chooser.value!.what).toBe('strap');
+    expect(chooser.value!.found.value.map((f) => [f.name, f.rssi]).sort()).toEqual([['COROS PACE 3 1A2B3C', -55], ['TICKR 9F', -55]]);
+    chooser.value!.pick('W1');
+    expect(await done).toBe(true);
+    expect([h.watch.value, h.bpm.value, h.beats.value]).toEqual([true, null, null]);
+    const send = (...b: number[]) => s.notify.get('W1 2a37')!(new DataView(new Uint8Array(b).buffer));
+    for (let i = 0; i < 8; i++) send(0, 71);
+    expect([h.bpm.value, h.beats.value]).toEqual([71, false]); // the rate, but not the time between beats
+    h.disconnect();
+    expect(h.bpm.value).toBeNull();
+    await until(() => s.log.includes('W1 disconnect'));
+  });
+
+  it('shares a watch that the COROS app is connected to, and leaves it connected', async () => {
+    s.awake = new Set(['K1']);
+    s.elsewhere.add('W1');
+    const m = memory();
+    const h = new BleStrap(m);
+    const done = h.choose();
+    await until(() => chooser.value?.found.value.length);
+    // Known without a signal strength, because it doesn't advertise.
+    expect(chooser.value!.found.value).toEqual([{ id: 'W1', name: 'COROS PACE 3 1A2B3C', rssi: null }]);
+    chooser.value!.pick('W1');
+    expect(await done).toBe(true);
+    s.notify.get('W1 2a37')!(new DataView(new Uint8Array([0, 88]).buffer));
+    expect(h.bpm.value).toBe(88);
+    h.disconnect();
+    await until(() => s.log.includes('W1 disconnect'));
+    expect(s.log.slice(-2)).toEqual(['W1 quiet 2a37', 'W1 disconnect']); // or the watch would go on sending
+    expect(s.elsewhere.has('W1')).toBe(true);
+
+    // The next time it is there by itself, also if the COROS app only gets to it later.
+    vi.resetModules();
+    (await import('../../src/native/bluetooth')).startBluetooth();
+    s.elsewhere.clear();
+    const again = new BleStrap(m);
+    void again.rejoin();
+    await until(() => s.listener);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(again.state.value).toBe('connecting');
+    s.elsewhere.add('W1');
+    await until(() => again.state.value === 'on', 4000);
+    expect(again.looking.value).toBe(false);
+    again.disconnect();
+  }, 10_000);
+
+  it('leaves a trainer alone that another app is using', async () => {
+    s.awake = new Set(['S1']);
+    s.elsewhere.add('K1');
+    const t = new BleTrainer(memory());
+    const done = t.choose();
+    await until(() => s.listener);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(chooser.value!.found.value).toEqual([]);
+    chooser.value!.cancel();
+    expect(await done).toBe(false);
   });
 
   it('keeps commanding the trainer while the strap is out of range', async () => {

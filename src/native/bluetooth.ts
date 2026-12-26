@@ -1,6 +1,7 @@
-import { BleClient, numberToUUID, ScanMode, type BleService, type ScanResult } from '@capacitor-community/bluetooth-le';
+import { BleClient, numberToUUID, ScanMode, type BleDevice, type BleService, type ScanResult } from '@capacitor-community/bluetooth-le';
 import { signal } from '@preact/signals';
 import { chooser, type Found } from '../lib/ble/chooser';
+import { isWatch } from '../lib/ble/strap';
 import { SERVICE } from '../lib/ble/uuids';
 import { host } from '../lib/host';
 
@@ -17,6 +18,7 @@ const fail = (name: string, message: string) => new DOMException(message, name);
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const CONNECT_MS = 15_000;
+const CLOSE_MS = 3000;
 
 let preparing: Promise<void> | null = null;
 let watching = false;
@@ -99,18 +101,34 @@ function listen(fn: (r: ScanResult) => void) {
   };
 }
 
+/**
+ * What this phone is connected to, also through other apps. A watch only has one connection, so while the COROS app
+ * is using it, no scan finds it. But Android lets apps share a connection. For trainers Derny doesn't make use of that:
+ * two apps that both set the resistance only get in each other's way.
+ */
+const linked = () => BleClient.getConnectedDevices([]).catch((): BleDevice[] => []);
+const LOOK_AGAIN_MS = 2000;
+
 /** Waits until a device is awake and in range. With the screen off Android finds nothing, so then just try. */
-function hear(id: string, until: AbortSignal): Promise<void> {
-  if (heard.has(id) || document.hidden) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const stop = listen((r) => {
-      if (r.device.deviceId !== id) return;
+async function hear({ id, shared }: Device, until: AbortSignal): Promise<void> {
+  const near = async () => heard.has(id) || document.hidden || (shared && (await linked()).some((d) => d.deviceId === id));
+  if (await near()) return;
+  const gone = fail('AbortError', 'Connecting was cancelled.');
+  if (until.aborted) throw gone;
+  await new Promise<void>((resolve, reject) => {
+    const timer = shared ? setInterval(() => void near().then((yes) => yes && done()), LOOK_AGAIN_MS) : undefined;
+    const quiet = listen((r) => r.device.deviceId === id && done());
+    const stop = () => {
+      clearInterval(timer);
+      quiet();
+    };
+    const done = () => {
       stop();
       resolve();
-    });
+    };
     until.addEventListener('abort', () => {
       stop();
-      reject(fail('AbortError', 'Connecting was cancelled.'));
+      reject(gone);
     });
   });
 }
@@ -135,6 +153,7 @@ class Characteristic extends EventTarget {
         this.dispatchEvent(new Event('characteristicvaluechanged'));
       }),
     );
+    this.device.sending.push([this.service, this.uuid]);
     return this;
   }
 
@@ -152,13 +171,19 @@ class Device extends EventTarget {
   private connected = false;
   private services: BleService[] = [];
   private line: Promise<unknown> = Promise.resolve();
+  private closing: Promise<unknown> = Promise.resolve();
   private attempt: AbortController | null = null;
+  /** Another app may use it at the same time. */
+  readonly shared: boolean;
+  /** The characteristics that send their value by themselves. */
+  readonly sending: [service: string, characteristic: string][] = [];
 
   constructor(
     readonly id: string,
     readonly name: string,
   ) {
     super();
+    this.shared = isWatch(name);
   }
 
   readonly gatt = {
@@ -192,8 +217,8 @@ class Device extends EventTarget {
   private async connect() {
     this.attempt?.abort();
     const attempt = (this.attempt = new AbortController());
-    await prepare();
-    await hear(this.id, attempt.signal);
+    await Promise.all([prepare(), Promise.race([this.closing, new Promise((r) => setTimeout(r, CLOSE_MS))])]);
+    await hear(this, attempt.signal);
     holding++; // some phones can't connect while they scan
     await updateScan();
     try {
@@ -219,13 +244,20 @@ class Device extends EventTarget {
     this.attempt?.abort();
     if (!this.connected) return;
     this.connected = false;
-    void BleClient.disconnect(this.id).catch(() => {});
+    this.closing = this.close(this.sending.splice(0)).catch(() => {});
     this.dispatchEvent(new Event('gattserverdisconnected'));
+  }
+
+  private async close(sending: [string, string][]) {
+    // While the other app stays connected, the watch would go on sending.
+    if (this.shared) for (const [s, c] of sending) await BleClient.stopNotifications(this.id, s, c).catch(() => {});
+    await BleClient.disconnect(this.id);
   }
 
   private lost = () => {
     if (!this.connected) return;
     this.connected = false;
+    this.sending.length = 0;
     this.dispatchEvent(new Event('gattserverdisconnected'));
   };
 }
@@ -260,6 +292,7 @@ export const appBluetooth = {
   async requestDevice(options: { filters: BluetoothLEScanFilter[] }) {
     leaveOff = false;
     await prepare();
+    const what = options.filters.some((f) => f.services?.includes(SERVICE.heartRate)) ? 'strap' : 'trainer';
     const found = signal<Found[]>([]);
     const stop = listen((r) => {
       const id = r.device.deviceId;
@@ -267,12 +300,18 @@ export const appBluetooth = {
       if (!before && !fits(r, options.filters)) return;
       const now = { id, name: nameOf(r) || before?.name || 'Unnamed device', rssi: r.rssi ?? before?.rssi ?? -100 };
       if (!before) found.value = [...found.value, now];
-      else if (before.name !== now.name || Math.abs(before.rssi - now.rssi) > 8) found.value = found.value.map((f) => (f === before ? now : f));
+      else if (before.name !== now.name || before.rssi === null || Math.abs(before.rssi - now.rssi) > 8) found.value = found.value.map((f) => (f === before ? now : f));
     });
+    const look = async () => {
+      const more = (await linked()).filter((d) => isWatch(d.name ?? '') && !found.value.some((f) => f.id === d.deviceId));
+      if (more.length) found.value = [...found.value, ...more.map((d) => ({ id: d.deviceId, name: d.name!, rssi: null }))];
+    };
+    const timer = what === 'strap' ? setInterval(() => void look(), LOOK_AGAIN_MS) : undefined;
+    if (timer) void look();
     try {
       const id = await new Promise<string>((pick, reject) => {
         chooser.value = {
-          what: options.filters.some((f) => f.services?.includes(SERVICE.heartRate)) ? 'strap' : 'trainer',
+          what,
           found,
           pick,
           cancel: () => reject(fail('NotFoundError', 'User cancelled the chooser.')),
@@ -283,6 +322,7 @@ export const appBluetooth = {
       return deviceFor(id, name);
     } finally {
       chooser.value = null;
+      clearInterval(timer);
       stop();
     }
   },

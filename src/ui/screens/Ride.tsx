@@ -312,7 +312,7 @@ function Now({ s }: { s: RideSession }) {
         </p>
         <p>
           <span class="now-mid num tnum">{hr ?? '–'}</span>
-          <small>{hr ? `bpm, zone ${heartZone(hr, profile.value.maxHr)}` : strap.value.state.value === 'on' ? 'no skin contact' : 'bpm'}</small>
+          <small>{hr ? `bpm, zone ${heartZone(hr, profile.value.maxHr)}` : strap.value.silent.value ? (strap.value.watch.value ? 'open Broadcast HR' : 'no skin contact') : 'bpm'}</small>
         </p>
       </div>
       <p class="now-next">

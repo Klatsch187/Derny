@@ -5,7 +5,11 @@ import { Sheet } from './Sheet';
 
 const TEXT = {
   trainer: { title: 'Choose your KICKR', wake: 'Turn the pedals so the KICKR wakes up.', late: 'Nothing yet. Check that the KICKR has power, and close Zwift and the Wahoo app.' },
-  strap: { title: 'Choose your strap', wake: 'Put the strap on, it only wakes up on your skin.', late: 'Nothing yet. Moisten the strap, and close other apps that may be using it.' },
+  strap: {
+    title: 'Choose your strap or watch',
+    wake: 'Put the strap on, it only wakes up on your skin. On a COROS watch, hold the back button and open “Broadcast HR”.',
+    late: 'Nothing yet. Moisten the strap, and close other apps that may be using it. A COROS watch has to be near, with “Broadcast HR” open.',
+  },
 };
 
 /** The device picker of the Android app. Browsers show their own. */
@@ -30,7 +34,7 @@ export function ChooserSheet() {
               <button class="found-device" onClick={() => c.pick(d.id)}>
                 {c.what === 'trainer' ? <IconTrainer /> : <IconHeart />}
                 <b>{d.name}</b>
-                <Bars rssi={d.rssi} />
+                {d.rssi === null ? <small class="small">paired</small> : <Bars rssi={d.rssi} />}
               </button>
             </li>
           ))}

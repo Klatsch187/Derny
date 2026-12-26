@@ -23,6 +23,7 @@ export class DemoTrainer implements Trainer {
   readonly name = signal('Demo trainer');
   readonly problem = signal<string | null>(null);
   readonly looking = signal(false);
+  readonly gaveUp = signal(false);
   readonly rate = signal(1);
 
   /** What the legs are doing right now, for the demo strap. */
@@ -104,6 +105,10 @@ export class DemoStrap implements HeartStrap {
   readonly bpm = signal<number | null>(null);
   readonly battery = signal<number | null>(86);
   readonly contact = signal<boolean | null>(true);
+  readonly gaveUp = signal(false);
+  readonly silent = signal(false);
+  readonly beats = signal<boolean | null>(true);
+  readonly watch = signal(false);
 
   private beat = 58;
   private t = 0;

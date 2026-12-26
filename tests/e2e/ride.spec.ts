@@ -186,6 +186,55 @@ test('reads a strap that is paired with the trainer', async ({ app: page }) => {
   await expect(page.locator('.now-body')).toContainText('118bpm');
 });
 
+test('takes the heart rate from a COROS watch', async ({ app: page }) => {
+  await writeWorkout(page, 'With the watch', '10m 60%');
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  const row = page.locator('.device').nth(1);
+  await expect(row).toContainText('Strap or watch');
+  await page.evaluate(() => (window.fake.heart = 'watch'));
+  await connect(page, 'Heart rate');
+  await expect(row).toContainText('COROS PACE 3 1A2B3C');
+  await expect(row).toContainText('Connected');
+
+  // The watch only sends something once the rider tells it to.
+  await seconds(page, 6);
+  await expect(row).toContainText('No heartbeat yet');
+  await expect(row.getByRole('status')).toContainText('Hold the back button on the watch and open “Broadcast HR”.');
+  await page.evaluate(() => (window.fake.watch.broadcasting = true));
+  await seconds(page, 2);
+  await expect(row).toContainText('72 bpm, battery 54%');
+  await expect(row.getByRole('status')).toHaveCount(0);
+
+  await page.evaluate(() => {
+    window.fake.pedal();
+    window.fake.watch.bpm = 134;
+  });
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await seconds(page, 60);
+  await expect(page.locator('.now-body')).toContainText('134bpm');
+  await page.evaluate(() => (window.fake.watch.broadcasting = false));
+  await seconds(page, 7);
+  await expect(page.locator('.now-body')).toContainText('–open Broadcast HR');
+  await page.evaluate(() => (window.fake.watch.broadcasting = true));
+  await seconds(page, 30);
+  await expect(page.locator('.now-body')).toContainText('134bpm');
+  await endAndSave(page);
+  await expect(page.locator('.facts')).toContainText('134bpm average');
+});
+
+test('helps when a strap or watch is not in the list', async ({ app: page }) => {
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await page.evaluate(() => (window.fake.cancelNext = true));
+  await connect(page, 'Heart rate');
+  const row = page.locator('.device').nth(1);
+  await expect(row.getByRole('status')).toContainText('A COROS watch only talks to one device at a time');
+  await expect(row.getByRole('alert')).toHaveCount(0);
+  await connect(page, 'Heart rate');
+  await expect(row).toContainText('60 bpm, battery 77%');
+  await expect(row.getByRole('status')).toHaveCount(0);
+});
+
 test('takes cadence from the crank data when the trainer leaves it out', async ({ app: page }) => {
   await page.evaluate(() => (window.fake.kickr.withCadence = false));
   await page.getByRole('button', { name: 'Ride this' }).click();
