@@ -147,7 +147,8 @@ await step('rides: the KICKR holds each target', async () => {
   await kickr('heart?bpm=128');
   await kickr('legs?rpm=88');
   await until('100 W', async () => (await kickr()).load.watts === 100);
-  await until('power on screen', async () => /(?<!\d)(9\d|10\d)W/.test(await page.locator('.now-body').textContent()));
+  // The watts have their own line now, below the cadence and the heart rate.
+  await until('power on screen', async () => /^(9\d|10\d)W/.test(await page.locator('.now-body p').last().textContent()));
   await until('heart rate on screen', async () => (await page.locator('.now-body').textContent()).includes('128bpm'));
   shot('riding');
   await until('200 W', async () => (await kickr()).load.watts === 200, 50);
