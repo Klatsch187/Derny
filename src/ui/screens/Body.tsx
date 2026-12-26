@@ -1,19 +1,19 @@
 import { useMemo, useState } from 'preact/hooks';
 import { addDays, dayKey } from '../../lib/metrics/form';
-import { estimateVo2max } from '../../lib/metrics/heart';
 import { readiness, usualRange } from '../../lib/metrics/ready';
-import { body, form, profile, realRides } from '../../lib/store/state';
+import { body, profile } from '../../lib/store/state';
 import type { BodyEntry } from '../../lib/store/types';
-import { FormChart, TrendChart } from '../charts/Trends';
+import { TrendChart } from '../charts/Trends';
 import { BodySheet } from '../components/BodySheet';
-import { date, one } from '../format';
+import { FitnessHead } from '../components/FitnessHead';
+import { one } from '../format';
 import { href } from '../router';
 
 type Key = 'hrv' | 'restingHr' | 'weight' | 'sleep';
 
 const points = (list: BodyEntry[], k: Key) => list.flatMap((b) => (b[k] === undefined ? [] : [{ date: b.date, value: b[k]! }]));
 
-export function Health() {
+export function Body() {
   const [logging, setLogging] = useState(false);
   const [span, setSpan] = useState(90);
   const list = body.value;
@@ -25,25 +25,22 @@ export function Health() {
   const sleep = points(list, 'sleep');
   const hrvRange = usualRange(hrv.map((p) => p.value));
   const restRange = usualRange(rest.map((p) => p.value));
-  const curve = form.value.slice(-span);
   const ready = readiness(list, today);
 
   return (
     <div class="stack">
-      <div class="head">
-        <h1>Health</h1>
-        <div class="actions">
-          <button class="btn btn-line" onClick={() => setLogging(true)}>
-            Log numbers
-          </button>
-          <a class="btn btn-main" href={href('/health/check')}>
-            Morning check
-          </a>
-        </div>
-      </div>
+      <FitnessHead at="Body" />
       {ready && <p class="verdict">{ready.text}</p>}
+      <div class="actions">
+        <a class="btn btn-main" href={href('/fitness/check')}>
+          Morning check
+        </a>
+        <button class="btn btn-line" onClick={() => setLogging(true)}>
+          Log numbers
+        </button>
+      </div>
 
-      {(list.length > 0 || curve.length > 0) && (
+      {list.length > 0 && (
         <div class="choice" role="group" aria-label="Period">
           {[
             [30, '1 month'],
@@ -58,7 +55,6 @@ export function Health() {
       )}
 
       <div class="charts">
-        {curve.length >= 7 ? <FormChart curve={curve} /> : <Soon title="Fitness and form">Shows up after a week with rides. It weighs what you have built against how tired you are.</Soon>}
         {hrv.length ? (
           <TrendChart title="Heart rate variability" unit="ms" points={hrv} days={days} band={hrvRange} note={hrvRange ? 'The band is your usual range. A few days below it often mean stress, illness or hard training.' : 'After ten mornings you will see your usual range here.'} />
         ) : (
@@ -71,7 +67,6 @@ export function Health() {
           <Soon title="Weight">Log it now and then to see watts per kilo.</Soon>
         )}
         {sleep.length > 0 && <TrendChart title="Sleep" unit="hours" points={sleep} days={days} digits={1} />}
-        <Estimate />
       </div>
       <p class="small faint">These numbers are for training, not for diagnosis. If something about your heart worries you, see a doctor.</p>
       {logging && <BodySheet onClose={() => setLogging(false)} />}
@@ -85,25 +80,3 @@ const Soon = ({ title, children }: { title: string; children: string }) => (
     <p class="soft">{children}</p>
   </div>
 );
-
-/** VO2 max from the best five minutes, for riders without a lab. */
-function Estimate() {
-  const { weight } = profile.value;
-  const since = Date.now() - 90 * 86_400_000;
-  const top = realRides.value.filter((r) => r.startedAt >= since && r.summary.peaks[300]).sort((a, b) => b.summary.peaks[300]! - a.summary.peaks[300]!)[0];
-  if (!top) return null;
-  const w = top.summary.peaks[300]!;
-  return (
-    <div class="chart">
-      <div class="chart-head">
-        <h3>Estimated VO2 max</h3>
-        <p class="chart-now">
-          <b class="num">{Math.round(estimateVo2max(w, weight))}</b> ml/kg/min
-        </p>
-        <p class="small soft chart-note">
-          From your best five minutes in three months: {w} W on {date(top.startedAt)}, with the formula of Sitko and others (2021). It only gets close to the truth if those five minutes were all you had.
-        </p>
-      </div>
-    </div>
-  );
-}

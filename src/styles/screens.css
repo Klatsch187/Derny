@@ -1462,3 +1462,137 @@ tbody tr {
 .howto .btn {
   margin-top: 8px;
 }
+
+/* ---------- fitness and races ---------- */
+
+.choice a {
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  padding: 0 15px;
+  border-radius: 99px;
+  font-weight: 500;
+  color: var(--chalk-2);
+  text-decoration: none;
+}
+.choice a[aria-current] {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.lap-name {
+  font: 700 12px var(--num);
+  fill: var(--ink);
+  pointer-events: none;
+}
+.hold {
+  font-size: clamp(58px, min(25cqw, 38cqh), 150px);
+  line-height: 0.86;
+}
+.hold small {
+  font-size: 0.3em;
+  margin-left: 0.12em;
+}
+.goal {
+  display: grid;
+  gap: 14px;
+}
+.goal .field {
+  max-width: 260px;
+}
+.zone-list-beats {
+  margin-top: 0;
+}
+.zone-list-beats li {
+  grid-template-columns: 34px minmax(0, 1fr) auto 10.5em;
+}
+.zone-list-beats li > :last-child {
+  text-align: right;
+}
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pills button {
+  min-height: 42px;
+  padding: 0 17px;
+  border-radius: 99px;
+  background: var(--bank);
+  color: var(--chalk-2);
+  font-weight: 500;
+}
+.pills button[aria-pressed='true'] {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.splits td {
+  white-space: nowrap;
+}
+.splits td:last-child {
+  color: var(--chalk-2);
+  text-align: right;
+}
+.levers {
+  display: grid;
+  gap: 16px;
+}
+.levers li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px 16px;
+  align-items: baseline;
+}
+.levers i {
+  grid-column: 1 / -1;
+  height: 8px;
+  min-width: 8px;
+  border-radius: 99px;
+  background: var(--chalk-2);
+}
+.taught {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.taught h2 {
+  margin: 0;
+}
+.taught .effort {
+  width: 100%;
+}
+.taught .effort button {
+  background: var(--asphalt);
+}
+.taught p {
+  max-width: 62ch;
+}
+/* The three pages of the fitness tab: their switch stays in the same place, whatever the title. */
+@media (max-width: 620px) {
+  .pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+  }
+  .pills button {
+    flex: none;
+  }
+  .head > nav.choice {
+    width: 100%;
+  }
+  .head > nav.choice a {
+    flex: 1;
+  }
+}
+@media (max-width: 480px) {
+  .zone-list-beats li {
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+  }
+  .zone-list-beats li > :last-child:nth-child(4) {
+    grid-column: 2 / -1;
+    text-align: left;
+    margin-top: -10px;
+    padding-bottom: 8px;
+  }
+}

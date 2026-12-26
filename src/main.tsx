@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { catchUp } from './lib/fitness/now';
 import { loadDraft } from './lib/ride/session';
 import { loadState } from './lib/store/state';
 import { STRAVA_CONNECTION } from './lib/features';
@@ -32,6 +33,7 @@ async function start() {
   }
   render(<App />, document.getElementById('app')!);
   watchForTomorrow();
+  void catchUp();
   void startSync();
   if (STRAVA_CONNECTION) startStrava();
   void watchForUpdates();

@@ -140,7 +140,7 @@ export function TrendChart(p: { title: string; unit: string; points: TrendPoint[
   );
 }
 
-/* ---------- fitness, fatigue and form ---------- */
+/* ---------- load and form ---------- */
 
 export function FormChart({ curve }: { curve: FormDay[] }) {
   const [ref, { width }] = useSize<HTMLDivElement>();
@@ -175,18 +175,18 @@ export function FormChart({ curve }: { curve: FormDay[] }) {
   return (
     <div class="chart chart-tall">
       <Head
-        title="Fitness and form"
+        title="Load and form"
         read={
           <>
             <b class="num">{signed(Math.round(d.form))}</b> form{at !== null && `, ${date(d.date)}`}
           </>
         }
       >
-        Fitness is your average daily load over six weeks, fatigue over one week. Form is the gap between them: below zero you are building, above it you are rested.
+        The thick line is your average load a day over six weeks, the thin one over one week. Form is the gap between them: below zero you are building, above it you are rested.
       </Head>
       <div ref={ref}>
         {width > 0 && (
-          <svg {...cross} width={width} height={h1 + gap + h2 + 24} role="img" aria-label="Fitness, fatigue and form by day. Use the arrow keys to read values.">
+          <svg {...cross} width={width} height={h1 + gap + h2 + 24} role="img" aria-label="Load over six weeks, over one week, and form by day. Use the arrow keys to read values.">
             {ticks(0, max, 3)
               .filter((t) => t > 0)
               .map((t) => (
@@ -201,10 +201,10 @@ export function FormChart({ curve }: { curve: FormDay[] }) {
             <path d={polyline(curve.map((c, i) => [x(i), y(c.fatigue)]))} fill="none" stroke="var(--chalk-3)" stroke-width="2" stroke-linejoin="round" />
             <path d={polyline(curve.map((c, i) => [x(i), y(c.fitness)]))} fill="none" stroke="var(--chalk)" stroke-width="3" stroke-linejoin="round" />
             <text x={plot + 9} y={a + 4} class="axis axis-strong">
-              Fitness {Math.round(d.fitness)}
+              6 weeks {Math.round(d.fitness)}
             </text>
             <text x={plot + 9} y={b + 4} class="axis">
-              Fatigue {Math.round(d.fatigue)}
+              1 week {Math.round(d.fatigue)}
             </text>
             {curve.map((c, i) => (
               <rect key={c.date} x={x(i) - bar / 2} width={bar} y={Math.min(mid, z(c.form))} height={Math.max(0.5, Math.abs(z(c.form) - mid))} fill="var(--chalk-2)" opacity={at === null || at === i ? 1 : 0.5} />
@@ -218,7 +218,7 @@ export function FormChart({ curve }: { curve: FormDay[] }) {
           </svg>
         )}
       </div>
-      <Numbers head={['Day', 'Load', 'Fitness', 'Fatigue', 'Form']} rows={[...curve].reverse().map((c) => [date(c.date), c.load, one(c.fitness), one(c.fatigue), signed(Math.round(c.form))])} />
+      <Numbers head={['Day', 'Load', '6 weeks', '1 week', 'Form']} rows={[...curve].reverse().map((c) => [date(c.date), c.load, one(c.fitness), one(c.fatigue), signed(Math.round(c.form))])} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { host } from '../host';
 import { kcalFromKj, trainingLoad } from '../metrics/power';
 import { kvDelete, kvGet, kvSet } from '../store/db';
 import { demo, heartRate, strap, trainer, trainerReady, usingDemo } from '../store/devices';
+import { takeIn } from '../plan/live';
 import { announceRide, newId, prefs, profile, putRide, realRides, savePrefs } from '../store/state';
 import { expand, parseProgram } from '../workout/parse';
 import type { Range, Segment, Workout } from '../workout/types';
@@ -360,6 +361,8 @@ async function saveRide(workout: Workout, ftp: number, e: EngineSnapshot, rr: nu
   };
   const data: RideData = { id: ride.id, streams: e.streams, ...(rr.length ? { rr, rrCount } : {}) };
   await putRide(ride, data);
+  // The ride is safe by now. Whatever goes wrong while learning from it must not get in the way.
+  if (!isDemo) await takeIn(ride.id).catch((e: unknown) => console.error(e));
   announceRide(ride.id);
   return ride.id;
 }

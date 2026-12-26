@@ -311,12 +311,12 @@ function Body() {
             </div>
           </dl>
           <p class="soft">
-            Last logged {date(newest.date)}. <a href={href('/health')}>See your trends</a>
+            Last logged {date(newest.date)}. <a href={href('/fitness/body')}>See your trends</a>
           </p>
         </>
       ) : (
         <p class="soft">
-          Weight, resting heart rate and HRV show how you handle the training. <a href={href('/health')}>Log your first numbers</a>
+          Weight, resting heart rate and HRV show how you handle the training. <a href={href('/fitness/body')}>Log your first numbers</a>
         </p>
       )}
     </section>

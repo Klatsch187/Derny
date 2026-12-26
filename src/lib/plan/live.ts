@@ -1,8 +1,10 @@
 import { computed } from '@preact/signals';
+import { changeBy, learnFrom } from '../fitness/now';
 import { addDays, dayKey, weekStart } from '../metrics/form';
 import type { Ride } from '../ride/types';
 import { todayKey } from '../today';
-import { activities, deleteActivity, newId, plan, PLANNED, putActivity, putPlan, realRides } from '../store/state';
+import { activities, deleteActivity, newId, plan, PLANNED, profile, putActivity, putPlan, realRides, updateRide } from '../store/state';
+import { adapted, contentOf, judgeSession, reasonFor, rungOf, workDone, type Went } from './adapt';
 import { isHard, type Option } from './advise';
 import { daysBetween } from './build';
 import { eased } from './ease';
@@ -103,34 +105,23 @@ export const skipSession = (id: string, skipped: boolean) =>
     return skipped ? { ...rest, skipped } : rest;
   });
 
-export const linkRide = (id: string, rideId: string | null) =>
-  change(id, (s) => {
+export async function linkRide(id: string, rideId: string | null) {
+  await change(id, (s) => {
     const { rideId: _, skipped: __, ...rest } = s;
     return rideId ? { ...rest, rideId } : s.skipped ? { ...rest, skipped: true } : rest;
   });
-
-const content = (s: Session): Content => ({
-  name: s.name,
-  minutes: s.minutes,
-  load: s.load,
-  effort: s.effort,
-  zone: s.zone,
-  easy: s.easy,
-  why: s.why,
-  ...(s.text ? { text: s.text } : {}),
-  ...(s.test ? { test: s.test } : {}),
-  ...(s.steps ? { steps: s.steps } : {}),
-  ...(s.rung ? { rung: s.rung } : {}),
-});
+  await adaptPlan();
+}
 
 const bare = (s: Session): Session => ({
   id: s.id,
   date: s.date,
   sport: s.sport,
   role: s.role,
-  ...content(s),
+  ...contentOf(s),
   ...(s.rideId ? { rideId: s.rideId } : {}),
   ...(s.was ? { was: s.was } : {}),
+  ...(s.base ? { base: s.base } : {}),
 });
 
 const walkIn = (p: Plan, day: string) => p.weeks.findLast((w) => w.start <= day)?.walk ?? null;
@@ -143,7 +134,7 @@ export const easeSession = (id: string) =>
     const e = easier(s);
     if (!e) return s;
     const { text: _, test: __, steps: ___, rung: ____, ...rest } = bare(s);
-    return { ...rest, ...e, full: content(s) };
+    return { ...rest, ...e, full: contentOf(s) };
   });
 
 export const restoreSession = (id: string) =>
@@ -161,6 +152,7 @@ export async function logActivity(a: { date: string; sport: Sport; name: string;
   const muscles = musclesOf(s ?? a);
   const load = muscles ? strengthLoad(a.minutes, a.effort, muscles) : Math.round(loadFrom(a.minutes, a.effort) * (a.effort === s?.effort ? share : Math.min(1, share)));
   await putActivity({ id: a.id ?? newId(), date: a.date, sport: a.sport, name: a.name, minutes: a.minutes, effort: a.effort, load, ...(muscles ? { muscles } : {}), ...(a.sessionId ? { sessionId: a.sessionId } : {}), updatedAt: Date.now() });
+  await adaptPlan();
 }
 
 /** Ticks a session off just as it was planned, or on the day it was missed. */
@@ -176,8 +168,47 @@ export function extraLegs(p: Plan, today = todayKey()): Activity | null {
 /** Takes back that a training was done. */
 export async function undoResult(s: Session) {
   const r = resultOf(s);
-  if (r?.activity) await deleteActivity(r.activity.id);
-  else if (s.rideId) await linkRide(s.id, null);
+  if (r?.activity) {
+    await deleteActivity(r.activity.id);
+    await adaptPlan();
+  } else if (s.rideId) await linkRide(s.id, null);
+}
+
+/* ---------- learning from what was done ---------- */
+
+/** How a training of the plan went, or null if it isn't done or says nothing about the next one. */
+export function wentOf(s: Session): Went | null {
+  const r = resultOf(s);
+  if (!r) return null;
+  if (r.activity) return judgeSession(s.effort, { share: r.activity.minutes / Math.max(1, s.minutes), effort: r.activity.effort, gaveWay: 0, ftp: 0 });
+  // Another ride that only counts for this training was about something else.
+  const ride = r.ride!;
+  if (ride.workoutId !== PLANNED + s.id || !s.text || !ride.laps.length) return null;
+  const moved = changeBy(ride.id);
+  return judgeSession(s.effort, { share: workDone(ride, s.text), ...(ride.effort ? { effort: ride.effort } : {}), gaveWay: ride.summary.evidence?.gaveWay ?? 0, ftp: moved?.from ? Math.sign(moved.ftp - moved.from) : 0 });
+}
+
+/** Moves the hard trainings that are still to come to where the rider has got to. */
+export async function adaptPlan() {
+  const p = plan.value;
+  if (!p || profile.value.learn === false) return;
+  const next = adapted(p, todayKey(), wentOf, (s) => statusOf(s) === 'open');
+  if (next !== p) await putPlan(next);
+}
+
+/** Why a training isn't what the plan had there at first. */
+export const adjustmentOf = (p: Plan, s: Session) => reasonFor(p, s, wentOf);
+
+/** Everything that follows from a ride: first the FTP, then the plan. */
+export async function takeIn(rideId: string) {
+  await learnFrom(rideId);
+  await adaptPlan();
+}
+
+/** The rider says how hard a ride was, or takes it back. */
+export async function rateRide(id: string, effort: number | undefined) {
+  await updateRide(id, { effort });
+  await takeIn(id);
 }
 
 /* ---------- starting, adjusting, ending ---------- */
@@ -269,9 +300,8 @@ export function currentInput(p: Plan, today = todayKey()): PlanInput {
   let last = '';
   for (const s of done) {
     if (isHard(s)) last = s.date;
-    if (!s.rung) continue;
-    const [family, level] = s.rung.split(':') as [string, string];
-    levels[family] = Math.max(levels[family] ?? 0, Number(level) + 1);
+    const rung = rungOf(s);
+    if (rung) levels[rung[0]] = Math.max(0, rung[1] + 1 + (wentOf(s)?.shift ?? 0));
   }
   // Two weeks without anything hard, and it starts a step or two lower.
   const gap = last ? daysBetween(last, today) : p.sessions.some((s) => isHard(s) && s.date < today) ? 21 : 0;

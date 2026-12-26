@@ -1,3 +1,4 @@
+import { evidenceOf } from '../fitness/evidence';
 import { drift, heartRateRecovery } from '../metrics/heart';
 import {
   bestEfforts,
@@ -122,6 +123,7 @@ export function summarize(streams: Streams, laps: RideLap[], who: { ftp: number;
     recovery: hasHeart ? heartRateRecovery(streams.heart, efforts.map((l) => l.end - 1)) : null,
     zone: rideZone(laps, powerZones),
     trace: resample(watts, TRACE_POINTS),
+    evidence: evidenceOf(streams, who.ftp),
   };
 }
 

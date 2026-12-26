@@ -11,6 +11,7 @@ import { openDays } from '../../../lib/plan/strength';
 import type { PlanInput, Session, StyleId } from '../../../lib/plan/types';
 import { plan, profile } from '../../../lib/store/state';
 import { NumberField } from '../../components/NumbersSheet';
+import { TimeField } from '../../components/TimeField';
 import { MiniSeason, SeasonLap } from '../../components/Season';
 import { MiniSession } from '../../components/SessionRow';
 import { Stepper } from '../../components/Stepper';
@@ -316,46 +317,6 @@ function NowStep({ input, goal }: StepProps) {
         If you have a heart, kidney or metabolic condition, or get chest pain, dizziness or unusual shortness of breath when you train, see a doctor before you start.
       </p>
     </Frame>
-  );
-}
-
-/** "52:30" → 3150 */
-export function readTime(text: string): number | null {
-  const m = text.trim().match(/^(\d{1,3})(?:[:.,'′](\d{1,2}))?$/);
-  if (!m) return null;
-  const s = Number(m[2] ?? 0);
-  return s < 60 ? Number(m[1]) * 60 + s : null;
-}
-
-function TimeField({ label, value, min, max, example, onChange }: { label: string; value: number | undefined; min: number; max: number; example: string; onChange(v: number | undefined): void }) {
-  const show = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  const [text, setText] = useState(value ? show(value) : '');
-  const v = readTime(text);
-  const bad = text.trim() !== '' && (v === null || v < min || v > max);
-  return (
-    <label class="field">
-      <span>{label}</span>
-      <span class="with-unit">
-        <input
-          class="input"
-          inputMode="numeric"
-          value={text}
-          placeholder={example}
-          aria-invalid={bad}
-          onInput={(e) => {
-            setText(e.currentTarget.value);
-            const n = readTime(e.currentTarget.value);
-            onChange(n !== null && n >= min && n <= max ? n : undefined);
-          }}
-        />
-        <i>min</i>
-      </span>
-      {bad && (
-        <small class="small">
-          Like {example}, between {show(min)} and {show(max)}.
-        </small>
-      )}
-    </label>
   );
 }
 

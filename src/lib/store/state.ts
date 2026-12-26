@@ -6,7 +6,7 @@ import { todayKey } from '../today';
 import { LIBRARY } from '../workout/library';
 import type { Workout } from '../workout/types';
 import { db, kvGet, kvSet } from './db';
-import { DEFAULT_PREFS, DEFAULT_PROFILE, type Backup, type BodyEntry, type Prefs, type Profile } from './types';
+import { DEFAULT_PREFS, DEFAULT_PROFILE, type Backup, type BodyEntry, type FtpEntry, type Prefs, type Profile } from './types';
 
 export const loaded = signal(false);
 export const profile = signal<Profile>(DEFAULT_PROFILE);
@@ -192,12 +192,15 @@ export async function putProfile(p: Profile, changed = true) {
   if (changed) onChange('other');
 }
 
-export async function saveProfile(patch: Partial<Omit<Profile, 'ftpHistory' | 'updatedAt'>>) {
+/** Saves numbers. `source` says where a new FTP comes from, if the rider hasn't typed it in. */
+export async function saveProfile(patch: Partial<Omit<Profile, 'ftpHistory' | 'updatedAt'>>, source: Pick<FtpEntry, 'by' | 'ride' | 'from' | 'guess'> = {}) {
   const now = profile.value;
   const next: Profile = { ...now, ...patch, updatedAt: Date.now() };
-  if (patch.ftp && (patch.ftp !== now.ftp || !now.ftpHistory.length)) {
-    const today = dayKey(new Date());
-    next.ftpHistory = [...now.ftpHistory.filter((h) => h.date !== today), { date: today, ftp: patch.ftp }];
+  if (patch.ftp && (patch.ftp !== now.ftp || !now.ftpHistory.length || source.guess !== undefined)) {
+    const date = dayKey(new Date());
+    // One entry a day is enough, but what the rider says and what the rides say are two things.
+    const other = (h: FtpEntry) => (h.date !== date || h.by !== source.by) && !(source.ride && h.ride === source.ride);
+    next.ftpHistory = [...now.ftpHistory.filter(other), { date, ftp: patch.ftp, ...source, at: Date.now() }];
   }
   await putProfile(next);
 }

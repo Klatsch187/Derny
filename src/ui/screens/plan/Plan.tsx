@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'preact/hooks';
 import { STRAVA_CONNECTION } from '../../../lib/features';
+import { fitness } from '../../../lib/fitness/now';
+import { tiredness } from '../../../lib/fitness/tired';
 import { addDays, dayKey, weekStart } from '../../../lib/metrics/form';
-import { readiness } from '../../../lib/metrics/ready';
 import { daysBetween } from '../../../lib/plan/build';
 import { calendarFile } from '../../../lib/plan/calendar';
 import { goalOf, isTriathlon } from '../../../lib/plan/goals';
@@ -16,7 +17,7 @@ import { FromStrava } from '../../components/FromStrava';
 import { SeasonLap } from '../../components/Season';
 import { SessionRow } from '../../components/SessionRow';
 import { Sheet } from '../../components/Sheet';
-import { count, date, day, hours } from '../../format';
+import { count, date, day, hours, weekday } from '../../format';
 import { useKeys, useSize } from '../../hooks';
 import { IconLeft, IconRight } from '../../icons';
 import { go, href } from '../../router';
@@ -224,22 +225,26 @@ function Notices({ p, over, today }: { p: Plan; over: boolean; today: string }) 
   return <TiredToday p={p} today={today} />;
 }
 
-/** On a morning when HRV and pulse ask for rest, or after a leg day the plan didn't know of, a hard session can become an easy one. */
+/** When the body asks for rest, or after a leg day the plan didn't know of, the next hard session can become an easy one. */
 export function TiredToday({ p, today }: { p: Plan; today: string }) {
-  const ready = readiness(body.value, today);
-  const open = sessionsOn(p, today).filter((x) => statusOf(x, today) === 'open' && easier(x));
-  const tired = ready?.tired ? open.find((x) => x.effort >= 6 || x.role.startsWith('long')) : undefined;
-  const s = tired ?? (extraLegs(p, today) ? open.find((x) => x.effort >= 6 && x.sport !== 'swim') : undefined);
+  const state = tiredness(fitness.value, body.value, today, (t) => dayKey(new Date(t)));
+  const open = (day: string) => sessionsOn(p, day).filter((x) => statusOf(x, today) === 'open' && easier(x));
+  const demanding = (day: string) => open(day).find((x) => x.effort >= 6 || x.role.startsWith('long'));
+  // What the last days say holds for tomorrow and the day after too, a bad morning only for today.
+  const days = state?.tired ? (state.lasting ? [0, 1, 2] : [0]).map((n) => addDays(today, n)) : [];
+  const tired = days.map(demanding).find(Boolean);
+  const s = tired ?? (extraLegs(p, today) ? open(today).find((x) => x.effort >= 6 && x.sport !== 'swim') : undefined);
   if (!s) return null;
+  const when = s.date === today ? 'Today' : s.date === addDays(today, 1) ? 'Tomorrow' : weekday(s.date);
   return (
     <div class="notice">
       <p>
-        {tired ? ready!.text : 'You trained your legs yesterday, so they are likely to be heavy.'} Today would be {s.name}.
+        {tired ? state!.text : 'You trained your legs yesterday, so they are likely to be heavy.'} {when} would be {s.name}.
       </p>
       <button
         class="btn btn-main btn-small"
         onClick={() => {
-          void easeSession(s.id).then(() => toast(`Today is now ${findSession(s.id)!.name}, ${findSession(s.id)!.minutes} min`, { label: 'Undo', run: () => void restoreSession(s.id) }));
+          void easeSession(s.id).then(() => toast(`${when} is now ${findSession(s.id)!.name}, ${findSession(s.id)!.minutes} min`, { label: 'Undo', run: () => void restoreSession(s.id) }));
         }}
       >
         Make it easy

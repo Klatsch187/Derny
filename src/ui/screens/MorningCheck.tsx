@@ -129,12 +129,12 @@ export function MorningCheck() {
                         onClick={() => {
                           if (usingDemo.value) {
                             toast('Demo values are not saved');
-                            go('/health');
+                            go('/fitness/body');
                             return;
                           }
                           void saveBody(dayKey(new Date()), { hrv: Math.round(result.hrv!), restingHr: Math.round(result.bpm!) }).then(() => {
                             toast('Saved for today');
-                            go('/health');
+                            go('/fitness/body');
                           });
                         }}
                       >
@@ -173,7 +173,7 @@ export function MorningCheck() {
           title="Enter your HRV"
           fields={['hrv', 'restingHr']}
           note="In the COROS app you find it under Progress > Overnight HRV. Stay with one way of measuring, because night and morning values differ."
-          onSaved={() => go('/health')}
+          onSaved={() => go('/fitness/body')}
           onClose={() => setByHand(false)}
         />
       )}

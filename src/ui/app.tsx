@@ -6,7 +6,9 @@ import { ChooserSheet } from './components/Chooser';
 import { DeviceButton } from './components/DeviceButton';
 import { IconHealth, IconHistory, IconPlan, IconRide, IconSettings, IconWorkouts, Logo } from './icons';
 import { href, path } from './router';
-import { Health } from './screens/Health';
+import { Body } from './screens/Body';
+import { Fitness } from './screens/Fitness';
+import { FitnessAbout } from './screens/FitnessAbout';
 import { History } from './screens/History';
 import { Home } from './screens/Home';
 import { MorningCheck } from './screens/MorningCheck';
@@ -14,6 +16,7 @@ import { PlanAbout } from './screens/plan/About';
 import { PlanHome } from './screens/plan/Plan';
 import { SessionPage } from './screens/plan/SessionPage';
 import { isStep, Setup } from './screens/plan/Setup';
+import { Races } from './screens/Races';
 import { RideDetail } from './screens/RideDetail';
 import { RideScreen } from './screens/Ride';
 import { Settings } from './screens/Settings';
@@ -27,7 +30,7 @@ const NAV = [
   { to: '/plan', label: 'Plan', icon: <IconPlan />, match: /^\/plan/ },
   { to: '/workouts', label: 'Workouts', icon: <IconWorkouts />, match: /^\/workouts/ },
   { to: '/history', label: 'History', icon: <IconHistory />, match: /^\/history/ },
-  { to: '/health', label: 'Health', icon: <IconHealth />, match: /^\/health/ },
+  { to: '/fitness', label: 'Fitness', icon: <IconHealth />, match: /^\/(fitness|health)/ },
 ];
 
 function Shell({ children }: { children: ComponentChildren }) {
@@ -81,7 +84,15 @@ function screen(p: string) {
     return <Workouts />;
   }
   if (a === 'history') return b ? <RideDetail key={b} id={b} /> : <History />;
-  if (a === 'health') return b === 'check' ? <MorningCheck /> : <Health />;
+  if (a === 'fitness') {
+    if (b === 'races') return <Races />;
+    if (b === 'body') return <Body />;
+    if (b === 'check') return <MorningCheck />;
+    if (b === 'about') return <FitnessAbout />;
+    return <Fitness />;
+  }
+  // Where these pages were before version 1.6.
+  if (a === 'health') return b === 'check' ? <MorningCheck /> : <Body />;
   if (a === 'settings') return <Settings />;
   return <Home />;
 }

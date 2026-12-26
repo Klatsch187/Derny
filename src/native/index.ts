@@ -73,6 +73,6 @@ export function startApp() {
   void App.addListener('appStateChange', ({ isActive }) => {
     if (isActive) return lookAgain();
     const phase = session.value?.engine.phase.value;
-    if ((!phase || phase === 'ready') && path.value !== '/health/check') letGo();
+    if ((!phase || phase === 'ready') && !path.value.endsWith('/check')) letGo();
   });
 }

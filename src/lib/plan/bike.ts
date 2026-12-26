@@ -1,5 +1,6 @@
+import { expectedEffort, strain } from '../fitness/evidence';
 import { expand, parseProgram } from '../workout/parse';
-import { planStats } from '../workout/plan';
+import { planStats, targetWatts } from '../workout/plan';
 import { durationText } from '../workout/format';
 import { LIBRARY } from '../workout/library';
 import type { Goal } from './goals';
@@ -39,16 +40,25 @@ const WHY: Record<Family, string> = {
 
 const min = (m: number) => durationText(m * 60);
 
-/** Plans repeat many rides, and working out their load takes a moment. */
-const known = new Map<string, Pick<Ride, 'minutes' | 'load' | 'zone' | 'easy'>>();
+/**
+ * How hard a ride should feel, from 1 to 10: worked out from its minutes and watts, in the same way in which Derny
+ * later judges how it really felt. `least` is what this kind of ride feels like at its shortest.
+ */
+function effortOf(text: string, least: number): number {
+  const watts = expand(parseProgram(text)).flatMap((s) => Array.from({ length: s.duration }, (_, t) => targetWatts(s.load, t / s.duration, 200) ?? 0));
+  return Math.min(9, Math.max(least, Math.round(expectedEffort(strain(watts, 200)))));
+}
 
-/** Works out load and zone of a finished text. */
+/** Plans repeat many rides, and working out their load takes a moment. */
+const known = new Map<string, Pick<Ride, 'minutes' | 'load' | 'zone' | 'easy' | 'effort'>>();
+
+/** Works out load, zone and effort of a finished text. */
 function finish(r: { name: string; text: string; effort: number; why: string }): Ride {
   let k = known.get(r.text);
   if (!k) {
     // All targets are in percent, so any FTP will do.
     const stats = planStats(expand(parseProgram(r.text)), 200);
-    k = { minutes: Math.round(stats.seconds / 60), load: Math.round(stats.load), zone: stats.zone, easy: Math.round((stats.zoneSeconds[0]! + stats.zoneSeconds[1]!) / 60) };
+    k = { minutes: Math.round(stats.seconds / 60), load: Math.round(stats.load), zone: stats.zone, easy: Math.round((stats.zoneSeconds[0]! + stats.zoneSeconds[1]!) / 60), effort: r.effort > 3 ? effortOf(r.text, r.effort) : r.effort };
     if (known.size > 2000) known.clear();
     known.set(r.text, k);
   }
@@ -100,13 +110,13 @@ export function hardRide({ family, level, most, goal }: HardOptions): Ride {
     const room = most - WARM - COOL - 4;
     const [sets, reps] = pick(MICRO, level, room, ([s, r]) => s! * (r! * 0.75 + 4)) as [number, number];
     const length = sets * (reps * 0.75 + 4);
-    return compose(`30/15s ${sets} x ${reps}`, [`${sets}x (${reps}x (30s 118% @100, 15s 50%), 4m 50%)`], length, Math.ceil(length) + WARM + COOL + 4, { primer: true, effort: 8, why });
+    return compose(`30/15s ${sets} x ${reps}`, [`${sets}x (${reps}x (30s 118% @100, 15s 50%), 4m 50%)`], length, Math.ceil(length) + WARM + COOL + 4, { primer: true, effort: 7, why });
   }
   if (family === 'overunder') {
     const room = most - WARM - COOL - 4;
     const [sets, reps] = pick(OVERUNDER, level, room, ([s, r]) => s! * (r! * 3 + 5)) as [number, number];
     const length = sets * (reps * 3 + 5);
-    return compose(`Over-unders ${sets} x ${reps * 3}`, [`${sets}x (${reps}x (2m 92% "Just under", 1m 107% "Over the line"), 5m 50%)`], length, length + WARM + COOL + 4, { primer: true, effort: 8, why });
+    return compose(`Over-unders ${sets} x ${reps * 3}`, [`${sets}x (${reps}x (2m 92% "Just under", 1m 107% "Over the line"), 5m 50%)`], length, length + WARM + COOL + 4, { primer: true, effort: 7, why });
   }
   const race = goal.race.percent;
   const list: readonly (readonly number[])[] =
@@ -128,7 +138,7 @@ export function hardRide({ family, level, most, goal }: HardOptions): Ride {
   const length = reps * (work + rest);
   const label = { tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Threshold', vo2: 'VO2 max', race: 'Race pace' }[family];
   const cue = { tempo: '@88 "Settle into a rhythm"', sweetspot: '@90 "Smooth circles"', threshold: '@92 "Hold the line"', vo2: '@98 "Fast legs, big breaths"', race: '@88 "Hold your race position"' }[family];
-  const effort = { tempo: 6, sweetspot: 6, threshold: 7, vo2: 9, race: race >= 87 ? 7 : 5 }[family];
+  const effort = { tempo: 6, sweetspot: 6, threshold: 7, vo2: 8, race: race >= 87 ? 7 : 5 }[family];
   return compose(`${label} ${reps} x ${work}`, [`${reps}x ${min(work)} ${percent}% ${cue}, ${min(rest)} ${family === 'race' && race < 87 ? 58 : 50}%`], length, length + WARM + COOL + (primer ? 4 : 0), { primer, effort, why });
 }
 

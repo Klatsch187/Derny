@@ -1,6 +1,6 @@
 # Derny
 
-Runs your own workouts on a Wahoo KICKR over Bluetooth, plans your training for a goal like an Ironman, and keeps track of your rides and your health.
+Runs your own workouts on a Wahoo KICKR over Bluetooth, plans your training for a goal like an Ironman, and learns from every ride how fit you are.
 
 A derny is the little motorbike that paces riders around a velodrome. Here the workout is the lap: every step is a block on the track, its height is the power, its colour is the zone, and the infield turns the colour of what you are doing right now.
 
@@ -16,6 +16,8 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 
 - Plans your weeks for a goal: a triathlon from sprint to Ironman, a long ride, a higher FTP or getting fit ([more](#training-plans))
 - Plans around your strength training, so that hard rides stay away from tired legs
+- Learns from every ride: your heart rate, how hard it felt and what you held move your FTP, your zones and the plan ([more](#your-fitness))
+- Shows your fitness in detail, predicts races and says what a finishing time takes ([more](#races))
 - Controls the trainer's resistance (ERG mode) from workouts you write in a few lines of text
 - Imports `.zwo`, `.erg` and `.mrc` files, exports `.zwo`
 - Puts your cadence in the middle, because the trainer holds the watts: too slow and the screen goes dark, too fast and it goes white ([more](#the-ride-screen))
@@ -24,9 +26,9 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 - Reconnects by itself, and picks up a ride after a crash or an empty battery
 - Records every second and exports `.fit` (Strava, Garmin, intervals.icu) and `.csv`
 - Leads you through putting a ride on Strava, which is free. A connection that does it by itself is in the [backlog](BACKLOG.md)
-- Works out load, zones, best efforts, heart rate drift and recovery, fitness and form
+- Works out load, zones, best efforts, heart rate drift and recovery, and form
 - Measures HRV and resting heart rate in a two-minute morning check, and tracks weight and sleep
-- Has a ramp test and a 20-minute test that suggest your FTP
+- Has a ramp test and a 20-minute test for your FTP
 - Works offline, and can commit every ride to a private GitHub repository
 
 The Android app also finds your KICKR and your strap or watch again by itself, keeps riding while you use other apps, and can shrink to a small window on top of them.
@@ -67,7 +69,7 @@ This opens `http://localhost:4173`, with Node 22.12 or newer. Bluetooth works th
 
 ## Your first ride
 
-1. Set your FTP, weight and maximum heart rate. If you don't know your FTP, ride the "FTP ramp test" workout.
+1. Set your FTP, weight and maximum heart rate. If you don't know your FTP, start with twice your weight in kilos and call it a guess. Your rides correct it, and the "FTP ramp test" workout finds it in 25 minutes.
 2. Close Zwift, the Wahoo app and anything else that may hold the trainer.
 3. Turn the pedals so the KICKR wakes up, pick a workout, press "Ride this" and then "Connect". Choose the KICKR in the list.
 4. Connect a heart rate strap the same way, if you have one. A [COROS watch](#with-a-coros-watch) works too.
@@ -110,7 +112,14 @@ Open "Plan" and pick a goal. Derny asks for the date, the time you have on each 
 - recommends one of three plans (steady, easy or hard, short and sharp) and shows the season, the first week and the biggest one before you decide,
 - puts every ride, run and swim on a day, with the reason for it, and your strength training next to them.
 
-Today's ride waits on the start screen and is ticked off when you have ridden it. Swims, runs, strength and rides outside you tick off yourself; all but the upper body count towards your fitness as well. You can move a session, make it easier or leave it out. If you miss a lot, Derny offers to plan the rest again from where you are. When your morning check says you are tired, or you trained your legs the day before without the plan knowing, it offers an easy day instead of a hard one. A calendar file puts the plan into any calendar app.
+Today's ride waits on the start screen and is ticked off when you have ridden it. Swims, runs, strength and rides outside you tick off yourself; all but the upper body count towards your fitness as well. You can move a session, make it easier or leave it out. A calendar file puts the plan into any calendar app.
+
+**The plan changes with you:**
+
+- All watts follow your FTP, and that learns from your rides.
+- After a hard session Derny looks at how much of it you did, whether your legs kept up and how hard you say it was. Too hard, and the same step comes again. Not finished, and the next one is a step easier. Much too easy, and you skip one. The session says why it isn't what the plan had first.
+- When two signs of tiredness come together (your heart beats faster than usual, rides feel harder than they should, HRV is low), or you trained your legs the day before without the plan knowing, it offers an easy day instead of a hard one.
+- If you miss a lot, it offers to plan the rest again from where you are.
 
 **Strength training** comes on top of your hours. Tell Derny how many leg days and upper-body sessions you do in a week, how long they are, and which days if those are always the same. What you do there is up to you; Derny only plans when:
 
@@ -122,6 +131,28 @@ Today's ride waits on the start screen and is ticked off when you have ridden it
 The rules for the rest, in short: hours grow by about a tenth a week, every fourth week is lighter, 80 to 90 percent of the time is easy in most plans, the long run never grows by more than a tenth, and the hours come down by about half before the event. "How Derny plans" in the app explains them and links the studies behind them. [`tests/unit/plan.test.ts`](tests/unit/plan.test.ts) checks them for hundreds of made-up riders.
 
 A plan is no substitute for a doctor. See one first if you have a heart, kidney or metabolic condition, or get chest pain, dizziness or unusual shortness of breath when you train.
+
+## Your fitness
+
+![The fitness page on a laptop, with sample data](docs/fitness.png)
+
+You don't need a test to know where you stand. After each ride Derny compares
+
+- your **heart rate** in the steady parts with what it should be at these watts,
+- **how hard it was**, which it asks you right after the ride, with how hard it should have been,
+- **what you held** with what your FTP promises.
+
+From that it works out your FTP and how sure it is. Your workouts and zones follow in small steps, by 3% up or 4% down per ride at most. The ride tells you what changed and why, and you can take it back. If your heart is slow but your legs are heavy, that is tiredness and not fitness, so then the heart rate doesn't count. "Learn from my rides" in the settings switches it off.
+
+It needs at least one of the first two, best both. [`tests/unit/fitness.test.ts`](tests/unit/fitness.test.ts) tries it on dozens of made-up riders with good and bad days: an FTP that was guessed 15% wrong ends up about 3% off after twelve weeks. Real riders are messier than that.
+
+### Races
+
+![The race page on a laptop, with sample data](docs/races.png)
+
+Pick a triathlon, a time trial, Alpe d'Huez or a long ride with your own distance and climbing. Derny predicts your time today and what training can make of it until race day. Enter a finishing time and it says what is missing in watts, and in running and swimming, and how long that usually takes. It also shows what saves most time, for example aero bars or ten more watts.
+
+The ride comes from a physical model of air, tyres and gravity, the run and the swim from your times over 10 km and 400 m. It doesn't know the wind, the heat or how well you slept, so take it as a good guess. "How Derny works this out" in the app names the studies behind it.
 
 ## Writing workouts
 
@@ -155,10 +186,12 @@ The Android app leaves its data out of Google's cloud backup. Once a day it asks
 | Number | How |
 | --- | --- |
 | Load | 100 is one hour at FTP, from normalized power. For everything off the trainer an estimate from time and effort. Leg days count three quarters of that, other strength training nothing |
-| Fitness, fatigue, form | average daily load over 42 and 7 days, and the difference |
+| FTP | an estimate from heart rate, effort, best efforts and tests, each weighted by how much it says (a Kalman filter) |
+| Load over 6 weeks and 1 week, form | average daily load over 42 and 7 days, and the difference |
 | HRV | RMSSD of the beat-to-beat intervals, after removing missed and extra beats |
 | Drift | change of power per heartbeat from the first to the second half |
-| VO2 max | from the best five minutes and your weight, formula by Sitko and others (2021) |
+| VO2 max | from the power you should hold for five minutes and your weight, formula by Sitko and others (2021) |
+| Endurance | how fast power falls beyond an hour, judged by your longest ride and your hours a week |
 | FTP from tests | 75 percent of the best minute (ramp), 95 percent of the best 20 minutes |
 | Distance | what the power would give you on a flat road |
 
@@ -187,6 +220,7 @@ npm run build      # into dist/
 | `src/lib/ride` | the ride engine, the session around it, summaries |
 | `src/lib/workout` | workout language, editing, import and export |
 | `src/lib/metrics` | power, heart rate, zones, form |
+| `src/lib/fitness` | what rides say about the rider: the learning FTP, tiredness, race predictions |
 | `src/lib/plan` | training plans: goals, how the weeks grow, sessions, strength training, advice, changes on the way |
 | `src/lib/store`, `src/lib/sync` | local database, GitHub training log |
 | `src/lib/strava` | the connection to Strava, switched off for now ([backlog](BACKLOG.md)) |

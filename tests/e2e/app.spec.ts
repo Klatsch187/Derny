@@ -15,7 +15,7 @@ async function rideFor(page: Page, s: number) {
 }
 
 test('measures HRV and resting heart rate in the morning check', async ({ app: page }) => {
-  await page.goto('/#/health/check');
+  await page.goto('/#/fitness/check');
   await expect(page.getByRole('button', { name: 'Start' })).toBeDisabled();
   await connect(page, 'Heart rate');
   await page.evaluate(() => {
@@ -32,13 +32,13 @@ test('measures HRV and resting heart rate in the morning check', async ({ app: p
   await expect(page.getByText('48 ms')).toBeVisible();
   await expect(page.getByText('HRV, at 52 beats per minute')).toBeVisible();
   await page.getByRole('button', { name: 'Save for today' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Health' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Body' })).toBeVisible();
   await expect(page.locator('.chart', { hasText: 'Heart rate variability' })).toContainText('48');
   await expect(page.locator('.chart', { hasText: 'Resting heart rate' })).toContainText('52');
 });
 
 test('does not trust a morning check with gaps', async ({ app: page }) => {
-  await page.goto('/#/health/check');
+  await page.goto('/#/fitness/check');
   await connect(page, 'Heart rate');
   await seconds(page, 2);
   await page.getByRole('button', { name: 'Start' }).click();
@@ -49,7 +49,7 @@ test('does not trust a morning check with gaps', async ({ app: page }) => {
 });
 
 test('takes HRV by hand when a watch can’t measure it here', async ({ app: page }) => {
-  await page.goto('/#/health/check');
+  await page.goto('/#/fitness/check');
   await page.evaluate(() => {
     window.fake.heart = 'watch';
     window.fake.watch.broadcasting = true;
@@ -66,7 +66,7 @@ test('takes HRV by hand when a watch can’t measure it here', async ({ app: pag
   await page.getByLabel('HRV (RMSSD)').fill('61');
   await page.getByLabel('Resting heart rate').fill('49');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Health' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Body' })).toBeVisible();
   await expect(page.locator('.chart', { hasText: 'Heart rate variability' })).toContainText('61 ms');
 });
 
@@ -202,7 +202,7 @@ for (const [name, width, height] of [
       });
       expect.soft(over, `${where}: ${culprits.join(', ')}`).toBeLessThanOrEqual(0);
     };
-    for (const p of ['/', '/workouts', '/workouts/over-unders', '/workouts/new', '/history', '/health', '/health/check', '/settings', '/plan', '/plan/about']) {
+    for (const p of ['/', '/workouts', '/workouts/over-unders', '/workouts/new', '/history', '/fitness', '/fitness/races', '/fitness/body', '/fitness/check', '/fitness/about', '/settings', '/plan', '/plan/about']) {
       await page.goto(`/#${p}`);
       await fits(p);
     }

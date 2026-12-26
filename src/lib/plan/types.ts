@@ -105,6 +105,8 @@ export interface Session {
   was?: string;
   /** What the plan had here, after the rider made it easier. */
   full?: Content;
+  /** What the plan had here, after Derny has adjusted it to how earlier ones went. */
+  base?: Content;
 }
 
 /** What a training consists of. */

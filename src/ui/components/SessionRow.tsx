@@ -38,7 +38,7 @@ export function SessionRow({ s, today }: { s: Session; today: string }) {
       <span class="row-text">
         <b>{s.name}</b>
         <span class="soft">
-          {s.sport === 'race' ? 'The day it is all about' : r ? amount(r.minutes, r.load, true) : status === 'missed' ? 'Missed' : status === 'skipped' ? 'Left out' : amount(s.minutes, s.load)}
+          {s.sport === 'race' ? 'The day it is all about' : r ? amount(r.minutes, r.load, true) : status === 'missed' ? 'Missed' : status === 'skipped' ? 'Left out' : `${amount(s.minutes, s.load)}${s.base ? ', adjusted' : ''}`}
         </span>
       </span>
       {status === 'done' && (

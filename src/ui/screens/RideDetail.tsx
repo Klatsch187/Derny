@@ -6,6 +6,7 @@ import { saveFile, slug } from '../../lib/files/save';
 import { dayKey } from '../../lib/metrics/form';
 import { PEAK_DURATIONS } from '../../lib/metrics/power';
 import { HEART_ZONES, POWER_ZONES } from '../../lib/metrics/zones';
+import { rateRide } from '../../lib/plan/live';
 import type { Streams } from '../../lib/ride/engine';
 import { ftpFromTest } from '../../lib/ride/summary';
 import type { Ride, RideData } from '../../lib/ride/types';
@@ -16,6 +17,7 @@ import { spanLabel } from '../charts/Trends';
 import { EffortPicker } from '../components/Effort';
 import { Name } from '../components/Name';
 import { SendToStrava, StravaState } from '../components/SendToStrava';
+import { Taught } from '../components/Taught';
 import { Velodrome } from '../components/Velodrome';
 import { ZoneBars } from '../components/ZoneBars';
 import { clock, longDay, one, time } from '../format';
@@ -105,6 +107,7 @@ export function RideDetail({ id }: { id: string }) {
 
       <div class="detail-side">
         {ride.demo && <p class="notice">This is a demo ride. It isn't counted in your fitness, and it stays on this device.</p>}
+        <Taught ride={ride} />
         <dl class="facts">
           <Fact value={clock(s.seconds)} label="ridden" />
           <Fact value={s.load} label="load" />
@@ -229,7 +232,7 @@ function TestResult({ ride }: { ride: Ride }) {
             <b>This test puts your FTP at {r.ftp} W</b>, {r.basis}. {r.ftp === now ? 'That is what Derny already uses.' : `Derny uses ${now} W now.`}
           </p>
           {r.ftp !== now && (
-            <button class="btn btn-main btn-small" onClick={() => void saveProfile({ ftp: r.ftp, set: true }).then(() => toast(`FTP is now ${r.ftp} W`))}>
+            <button class="btn btn-main btn-small" onClick={() => void saveProfile({ ftp: r.ftp, set: true }, { by: 'test', ride: ride.id, from: now }).then(() => toast(`FTP is now ${r.ftp} W`))}>
               Use {r.ftp} W
             </button>
           )}
@@ -310,7 +313,7 @@ function Feel({ ride }: { ride: Ride }) {
   const [note, setNote] = useState(ride.note ?? '');
   return (
     <div class="feel">
-      <EffortPicker value={ride.effort} onPick={(n) => void updateRide(ride.id, { effort: ride.effort === n ? undefined : n })} />
+      <EffortPicker value={ride.effort} onPick={(n) => void rateRide(ride.id, ride.effort === n ? undefined : n)} />
       <label class="field">
         <span>Notes</span>
         <textarea class="input" rows={3} value={note} placeholder="Legs, sleep, what to change next time" onInput={(e) => setNote(e.currentTarget.value)} onBlur={() => note !== (ride.note ?? '') && void updateRide(ride.id, { note: note.trim() || undefined }).then(() => toast('Note saved'))} />

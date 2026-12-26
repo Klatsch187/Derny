@@ -1,19 +1,27 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { judge, option } from '../../src/lib/plan/advise';
-import { adjustPlan, behind, currentInput, didIt, easeSession, easier, endPlan, extraLegs, findSession, legsNote, linkRide, logActivity, looseRides, moveSession, quiet, recentTraining, restoreSession, resultOf, sessionsOn, skipSession, startPlan, statusOf, undoResult } from '../../src/lib/plan/live';
+import { adaptPlan, adjustmentOf, adjustPlan, behind, currentInput, didIt, easeSession, easier, endPlan, extraLegs, findSession, legsNote, linkRide, logActivity, looseRides, moveSession, quiet, recentTraining, restoreSession, rateRide, resultOf, sessionsOn, skipSession, startPlan, statusOf, undoResult } from '../../src/lib/plan/live';
 import { isLegs } from '../../src/lib/plan/strength';
 import type { PlanInput, Session } from '../../src/lib/plan/types';
 import { addDays, weekStart } from '../../src/lib/metrics/form';
 import type { Ride } from '../../src/lib/ride/types';
 import * as state from '../../src/lib/store/state';
+import { expand, parseProgram } from '../../src/lib/workout/parse';
+import { segmentZone, targetWatts } from '../../src/lib/workout/plan';
 
 const rider: PlanInput = { goal: 'ironman', date: '2027-07-04', days: [60, 90, 60, 90, 0, 300, 150], hours: 5, longRide: 90, longRun: 45, swim: 800, before: 'never', running: 'yes', strength: { legs: 2, other: 1, minutes: 60, sameDay: true }, ftpKnown: true };
 
 const at = (day: string) => vi.setSystemTime(new Date(`${day}T18:00:00`));
 const ride = (id: string, day: string, minutes: number, extra: Partial<Ride> = {}): Ride =>
-  ({ id, startedAt: new Date(`${day}T17:00:00`).getTime(), name: id, workoutId: null, demo: false, updatedAt: 1, summary: { load: minutes, seconds: minutes * 60, peaks: {} }, ...extra }) as unknown as Ride;
-const ridden = (s: Session, share = 1) => state.putRide(ride(`r-${s.id}`, s.date, s.minutes * share, { workoutId: `plan:${s.id}` }), null);
+  ({ id, startedAt: new Date(`${day}T17:00:00`).getTime(), name: id, workoutId: null, demo: false, updatedAt: 1, ftp: 200, laps: [], summary: { load: minutes, seconds: minutes * 60, peaks: {} }, ...extra }) as unknown as Ride;
+/** The laps of a workout that was ridden as it was planned. */
+const laps = (text: string) =>
+  expand(parseProgram(text)).map((g) => {
+    const w = (targetWatts(g.load, 0, 200)! + targetWatts(g.load, 1, 200)!) / 2;
+    return { zone: segmentZone(g, 200), start: g.start, end: g.end, target: w, power: w };
+  }) as unknown as Ride['laps'];
+const ridden = (s: Session, share = 1, extra: Partial<Ride> = {}) => state.putRide(ride(`r-${s.id}`, s.date, s.minutes * share, { workoutId: `plan:${s.id}`, laps: laps(s.text!), ...extra }), null);
 const find = (test: (s: Session) => boolean) => state.plan.value!.sessions.find(test)!;
 
 describe('A plan in use', () => {
@@ -274,5 +282,114 @@ describe('A plan in use', () => {
     await state.loadState();
     expect(state.plan.value).toBeNull();
     expect(state.activities.value).toHaveLength(1);
+  });
+
+  describe('adjusts what comes next', () => {
+    const rung = (s: Session) => Number(s.rung!.split(':')[1]);
+    /** The trainings of the kind of intervals that comes most often. */
+    const ladder = () => {
+      const list = state.plan.value!.sessions.filter((s) => s.rung && s.sport === 'bike');
+      const count = (f: string) => list.filter((s) => s.rung!.startsWith(f)).length;
+      const family = ['sweetspot:', 'threshold:', 'tempo:'].sort((a, b) => count(b) - count(a))[0]!;
+      return list.filter((s) => s.rung!.startsWith(family));
+    };
+    const levels = () => ladder().slice(0, 4).map(rung);
+    const rate = async (s: Session, effort: number, extra: Partial<Ride> = {}) => {
+      at(s.date);
+      await ridden(s, 1, extra);
+      await rateRide(`r-${s.id}`, effort);
+    };
+
+    it('leaves everything as planned when a training went as it should', async () => {
+      const before = state.plan.value!.sessions;
+      const s = ladder()[0]!;
+      await rate(s, s.effort);
+      expect(state.plan.value!.sessions).toEqual(before);
+      await rateRide(`r-${s.id}`, s.effort + 1);
+      expect(state.plan.value!.sessions).toEqual(before);
+    });
+
+    it('repeats what was too hard, goes back where legs gave way, and skips a step where it was easy', async () => {
+      const [a, b, c, d] = levels() as [number, number, number, number];
+      expect([b, c, d]).toEqual([a + 1, a + 2, a + 3]);
+      const s = ladder()[0]!;
+      const planned = ladder()[1]!;
+      await rate(s, s.effort + 2);
+      expect(levels()).toEqual([a, b - 1, c - 1, d - 1]);
+      const next = ladder()[1]!;
+      expect(next.id).toBe(planned.id);
+      expect(next.date).toBe(planned.date);
+      expect(next.text).not.toBe(planned.text);
+      expect(next.base).toMatchObject({ name: planned.name, text: planned.text, rung: planned.rung });
+      expect(adjustmentOf(state.plan.value!, next)).toMatchObject({ up: false, was: planned.name, outcome: 'hard', after: { id: s.id } });
+
+      // Changing the answer replaces what the first one did.
+      await rateRide(`r-${s.id}`, s.effort - 2);
+      expect(levels()).toEqual([a, b + 1, c + 1, d + 1]);
+      expect(adjustmentOf(state.plan.value!, ladder()[1]!)).toMatchObject({ up: true, outcome: 'easy' });
+      await rateRide(`r-${s.id}`, undefined);
+      expect(levels()).toEqual([a, b, c, d]);
+      expect(ladder()[1]).toEqual(planned);
+
+      // Turned down by 7% on the way.
+      await rate(s, s.effort, { laps: laps(s.text!).map((l) => (l.zone >= 3 ? { ...l, power: l.power! * 0.93 } : l)) });
+      expect(levels()).toEqual([a, b - 1, c - 1, d - 1]);
+
+      // Half of the hard part is missing.
+      const half = laps(s.text!).map((l) => (l.zone >= 3 ? { ...l, end: l.start + (l.end - l.start) / 2 } : l));
+      await rate(s, s.effort, { laps: half });
+      expect(levels()).toEqual([a, Math.max(0, b - 2), Math.max(0, c - 2), Math.max(0, d - 2)]);
+    });
+
+    it('adds up over several trainings and goes on from there when the plan is adjusted', async () => {
+      const [a] = levels();
+      const [one, two] = ladder() as [Session, Session];
+      await rate(one, one.effort + 2);
+      const again = ladder()[1]!;
+      expect(rung(again)).toBe(a);
+      await rate(again, again.effort + 2);
+      expect(levels().slice(2)).toEqual([a, a! + 1]);
+      const family = two.rung!.split(':')[0]!;
+      expect(currentInput(state.plan.value!, addDays(two.date, 1)).progress!.levels[family]).toBe(a);
+    });
+
+    it('leaves alone what the rider has changed, and what is over', async () => {
+      const [one, two] = ladder() as [Session, Session];
+      await easeSession(two.id);
+      const eased = findSession(two.id)!;
+      await rate(one, one.effort + 2);
+      expect(findSession(two.id)).toEqual(eased);
+      await restoreSession(two.id);
+      await adaptPlan();
+      expect(rung(findSession(two.id)!)).toBe(rung(one));
+      // An adjusted training can be made easier too, and comes back as it was.
+      const now = findSession(two.id)!;
+      await easeSession(two.id);
+      await restoreSession(two.id);
+      expect(findSession(two.id)).toEqual(now);
+    });
+
+    it('stays as it is if the rider doesn’t want Derny to learn', async () => {
+      const before = levels();
+      const s = ladder()[0]!;
+      await state.saveProfile({ learn: false });
+      await rate(s, s.effort + 2);
+      expect(levels()).toEqual(before);
+      await state.saveProfile({ learn: true });
+      await adaptPlan();
+      expect(levels()[1]).toBe(before[1]! - 1);
+    });
+
+    it('does the same for runs, from what the rider writes down', async () => {
+      const input: PlanInput = { ...rider, goal: 'olympic', longRun: 70, before: 'often', hours: 8 };
+      await startPlan(input, option(input, 'steady', '2026-12-26'));
+      const runs = () => state.plan.value!.sessions.filter((s) => s.rung?.startsWith('run-threshold'));
+      const [first, second] = runs() as [Session, Session];
+      at(first.date);
+      await logActivity({ date: first.date, sport: 'run', name: first.name, minutes: first.minutes, effort: first.effort + 2, sessionId: first.id });
+      expect(rung(runs()[1]!)).toBe(rung(second) - 1);
+      await undoResult(findSession(first.id)!);
+      expect(runs()[1]).toEqual(second);
+    });
   });
 });

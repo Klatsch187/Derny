@@ -1,3 +1,33 @@
+import type { Position, RaceId } from '../fitness/race';
+
+export interface FtpEntry {
+  date: string;
+  ftp: number;
+  /** Where it comes from. Without this the rider has typed it in. */
+  by?: 'test' | 'rides';
+  /** The ride that moved it, and what it was before. */
+  ride?: string;
+  from?: number;
+  /** Typed in as a guess, or measured in a test somewhere else. */
+  guess?: boolean;
+  at?: number; // ms, missing in entries from before version 1.6
+}
+
+/** What race predictions need to know on top of the fitness, and the times the rider is after. */
+export interface RaceSetup {
+  id?: RaceId;
+  position?: Position;
+  /** Seconds for 10 km on foot and for 400 m in the water. */
+  run10k?: number;
+  swim400?: number;
+  /** Length and climbing of the rider's own courses. */
+  courses?: Partial<Record<RaceId, { km?: number; climb?: number }>>;
+  /** Finishing times to aim for, in seconds. */
+  goals?: Partial<Record<RaceId, number | undefined>>;
+  /** An FTP to aim for. */
+  ftp?: number | undefined;
+}
+
 /** Numbers about the rider that training is based on. Synced. */
 export interface Profile {
   ftp: number;
@@ -8,7 +38,10 @@ export interface Profile {
   cadence?: number;
   /** False until the rider has confirmed the numbers above. */
   set: boolean;
-  ftpHistory: { date: string; ftp: number }[];
+  ftpHistory: FtpEntry[];
+  /** False if the rider doesn't want their rides to adjust the FTP. */
+  learn?: boolean;
+  race?: RaceSetup;
   updatedAt: number;
 }
 

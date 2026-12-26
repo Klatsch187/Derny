@@ -4,7 +4,7 @@ import { dayKey } from '../../../lib/metrics/form';
 import { powerZoneRange, POWER_ZONES } from '../../../lib/metrics/zones';
 import { spell } from '../../../lib/plan/advise';
 import { goalOf } from '../../../lib/plan/goals';
-import { easeSession, easier, findSession, legsNote, linkRide, looseRides, moveSession, restoreSession, resultOf, skipSession, statusOf, undoResult } from '../../../lib/plan/live';
+import { adjustmentOf, easeSession, easier, findSession, legsNote, linkRide, looseRides, moveSession, restoreSession, resultOf, skipSession, statusOf, undoResult } from '../../../lib/plan/live';
 import { todayKey } from '../../../lib/today';
 import { sessionShape } from '../../../lib/plan/shape';
 import type { Session } from '../../../lib/plan/types';
@@ -55,6 +55,7 @@ function Page({ s }: { s: Session }) {
   const gentle = status === 'open' && !race ? easier(s) : null;
   const zone = s.sport === 'strength' ? null : s.zone;
   const legs = legsNote(plan.value!, s);
+  const moved = adjustmentOf(plan.value!, s);
 
   return (
     <div class="detail">
@@ -104,6 +105,11 @@ function Page({ s }: { s: Session }) {
           <Note action="Do it today" run={() => void moveSession(s.id, today).then(() => toast('Moved to today', { label: 'Undo', run: () => void moveSession(s.id, s.date) }))}>
             Missed on {day(s.date)}. One missed session costs nothing; no need to make up for it.
           </Note>
+        )}
+        {moved && status === 'open' && (
+          <p class="notice">
+            Derny has adjusted this one: the plan had {moved.was}, but {moved.after.name} on {day(moved.after.date)} was {moved.outcome === 'easy' ? 'easy for you' : 'too hard'}.
+          </p>
         )}
         {s.full && status === 'open' && (
           <Note action="Bring it back" run={() => void restoreSession(s.id)}>

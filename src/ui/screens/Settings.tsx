@@ -34,6 +34,7 @@ export function Settings() {
           <NumberField label="Comfortable cadence" unit="rpm" value={p.cadence} min={60} max={110} placeholder={String(ownCadence())} onChange={(v) => v !== profile.value.cadence && void saveProfile({ cadence: v })} />
         </div>
         {p.cadence === undefined && <p class="small soft">{usualCadence(realRides.value) ? `Your rides say ${ownCadence()} rpm is your cadence. Fill it in only if you want something else.` : `Derny starts with ${ownCadence()} rpm and learns your cadence from your rides.`}</p>}
+        <Switch on={p.learn !== false} set={(learn) => void saveProfile({ learn })} title="Learn from my rides" text="After a ride, move my FTP by 3% up or 4% down at most and my next hard sessions by a step, if my heart rate and effort say so" />
         <ul class="zone-list">
           {POWER_ZONES.map((z) => (
             <li key={z.n}>
@@ -80,9 +81,11 @@ export function Settings() {
   );
 }
 
-function Toggle({ k, title, text }: { k: 'sound' | 'voice' | 'autoPause' | 'cadenceLight'; title: string; text: string }) {
+const Toggle = ({ k, title, text }: { k: 'sound' | 'voice' | 'autoPause' | 'cadenceLight'; title: string; text: string }) => <Switch on={prefs.value[k]} set={(v) => void savePrefs({ [k]: v })} title={title} text={text} />;
+
+function Switch({ on, set, title, text }: { on: boolean; set(v: boolean): void; title: string; text: string }) {
   return (
-    <button class="switch" role="switch" aria-checked={prefs.value[k]} onClick={() => void savePrefs({ [k]: !prefs.value[k] })}>
+    <button class="switch" role="switch" aria-checked={on} onClick={() => set(!on)}>
       <span>
         <b>{title}</b>
         <small class="small soft">{text}</small>

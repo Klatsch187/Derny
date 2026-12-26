@@ -241,6 +241,31 @@ await step('saves the ride, and frees the devices when the app is closed', async
   shell(`am start -W -n ${APP}/.MainActivity`);
 });
 
+await step('asks how hard it was, and shows the fitness and the races', async () => {
+  await page.getByRole('heading', { name: 'How hard was it?' }).waitFor();
+  await page.locator('.taught').getByRole('button', { name: '4, moderate' }).click();
+  await page.getByRole('heading', { name: 'What this ride tells' }).waitFor();
+  shot('taught');
+  const ride = await page.evaluate(() => location.hash);
+  await page.evaluate(() => (location.hash = '/fitness'));
+  await page.locator('.hold').waitFor();
+  await sleep(600);
+  await fits();
+  shot('fitness');
+  await page.locator('.season-hit').nth(2).tap();
+  await page.getByText('for 5 minutes').waitFor();
+  await page.evaluate(() => (location.hash = '/fitness/races'));
+  await button('Half Ironman').click();
+  await page.getByLabel('400 m swim').fill('8:30');
+  await page.getByLabel('10 km run').fill('52:00');
+  await page.getByText('Half Ironman today').waitFor();
+  await sleep(600);
+  await fits();
+  shot('races');
+  await page.evaluate((h) => (location.hash = h), ride);
+  await button('Save .fit', false).waitFor();
+});
+
 await step('exports the ride with the system dialog', async () => {
   await button('Save .fit', false).click();
   await sleep(2500);
