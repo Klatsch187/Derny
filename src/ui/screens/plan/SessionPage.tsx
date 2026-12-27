@@ -3,8 +3,9 @@ import { useMemo, useState } from 'preact/hooks';
 import { dayKey } from '../../../lib/metrics/form';
 import { POWER_ZONES } from '../../../lib/metrics/zones';
 import { spell } from '../../../lib/span';
+import { daysBetween } from '../../../lib/plan/build';
 import { goalOf } from '../../../lib/plan/goals';
-import { adjustmentOf, easeSession, easier, findSession, legsNote, linkRide, looseRides, moveSession, restoreSession, resultOf, skipSession, statusOf, undoResult } from '../../../lib/plan/live';
+import { adjustmentOf, easeSession, easier, findSession, insteadOf, legsNote, linkRide, looseRides, restoreSession, resultOf, skipSession, statusOf, undoResult } from '../../../lib/plan/live';
 import { todayKey } from '../../../lib/today';
 import { sessionShape } from '../../../lib/plan/shape';
 import type { Session } from '../../../lib/plan/types';
@@ -24,7 +25,7 @@ import { go, href } from '../../router';
 import { toast } from '../../toast';
 import { startWorkout } from '../Home';
 import { Steps } from '../WorkoutDetail';
-import { LogSheet, MoveSheet } from './Sheets';
+import { LogSheet, MoveSheet, SkipSheet } from './Sheets';
 
 export function SessionPage({ id }: { id: string }) {
   const s = findSession(id);
@@ -44,7 +45,7 @@ export function SessionPage({ id }: { id: string }) {
 function Page({ s }: { s: Session }) {
   const today = todayKey();
   const { ftp } = profile.value;
-  const [sheet, setSheet] = useState<'log' | 'move' | 'change' | null>(null);
+  const [sheet, setSheet] = useState<'log' | 'move' | 'change' | 'skip' | null>(null);
   const [ref, { width }] = useSize<HTMLDivElement>();
   const { program, segments } = useMemo(() => (s.text ? tryParse(plannedWorkout(s).text) : { program: null, segments: sessionShape(s, goalOf(plan.value!.input)) }), [s]);
   const stats = useMemo(() => (program ? planStats(segments, ftp) : null), [program, segments, ftp]);
@@ -58,6 +59,8 @@ function Page({ s }: { s: Session }) {
   const zone = s.sport === 'strength' ? null : s.zone;
   const legs = legsNote(plan.value!, s);
   const moved = adjustmentOf(plan.value!, s);
+  /** Whether there is a good way to make up for it. */
+  const late = useMemo(() => status === 'missed' && daysBetween(s.date, today) < 7 && insteadOf(s).length > 0, [s, status, today]);
 
   return (
     <div class="detail">
@@ -104,18 +107,16 @@ function Page({ s }: { s: Session }) {
         {result && <Done s={s} result={result} onChange={() => setSheet('change')} />}
         {status === 'skipped' && <Note action="Put back" run={() => void skipSession(s.id, false)}>Skipped</Note>}
         {status === 'missed' && (
-          <Note action="Move to today" run={() => void moveSession(s.id, today).then(() => toast('Moved to today', { label: 'Undo', run: () => void moveSession(s.id, s.date) }))}>
-            Missed. One costs nothing.
-          </Note>
+          <Note {...(late ? { action: 'Make up for it', run: () => setSheet('skip') } : {})}>Missed. One hardly matters.</Note>
         )}
         {moved && status === 'open' && (
           <p class="notice">
-            Adjusted from {moved.was}: {moved.after.name} on {date(moved.after.date)} was {moved.outcome === 'missed' ? 'skipped' : moved.outcome === 'easy' ? 'easy' : 'too hard'}.
+            Adjusted from {moved.was}: {moved.after.name} on {date(moved.after.date)} was {moved.outcome === 'missed' ? 'skipped' : moved.outcome === 'less' ? 'cut down' : moved.outcome === 'easy' ? 'easy' : 'too hard'}.
           </p>
         )}
         {s.full && status === 'open' && (
           <Note action="Undo" run={() => void restoreSession(s.id)}>
-            Eased from {s.full.name}, {spell(s.full.minutes)}
+            Was {s.full.name}, {spell(s.full.minutes)}
           </Note>
         )}
         {loose && status !== 'done' && (
@@ -146,9 +147,11 @@ function Page({ s }: { s: Session }) {
                 Rode outside
               </button>
             )}
-            <button class="btn btn-line" onClick={() => void skipSession(s.id, true).then(() => toast('Skipped', { label: 'Undo', run: () => void skipSession(s.id, false) }))}>
-              Skip
-            </button>
+            {status === 'open' && (
+              <button class="btn btn-line" onClick={() => setSheet('skip')}>
+                Skip
+              </button>
+            )}
           </div>
         )}
         {s.was && s.was !== s.date && <p class="small soft">Moved from {day(s.was)}</p>}
@@ -176,6 +179,7 @@ function Page({ s }: { s: Session }) {
       {sheet === 'log' && <LogSheet session={s} onClose={() => setSheet(null)} />}
       {sheet === 'change' && result?.activity && <LogSheet session={s} activity={result.activity} onClose={() => setSheet(null)} />}
       {sheet === 'move' && <MoveSheet session={s} onClose={() => setSheet(null)} />}
+      {sheet === 'skip' && <SkipSheet session={s} onClose={() => setSheet(null)} />}
     </div>
   );
 }
@@ -183,13 +187,15 @@ function Page({ s }: { s: Session }) {
 /** What a training is for. Plans from before version 1.7 say it in whole sentences, which are left out. */
 const brief = (why: string) => (why.length < 36 ? why : '');
 
-function Note({ children, action, run }: { children: ComponentChildren; action: string; run(): void }) {
+function Note({ children, action, run }: { children: ComponentChildren; action?: string; run?(): void }) {
   return (
     <div class="notice">
       <p>{children}</p>
-      <button class="btn btn-small btn-line" onClick={run}>
-        {action}
-      </button>
+      {action && (
+        <button class="btn btn-small btn-line" onClick={run}>
+          {action}
+        </button>
+      )}
     </div>
   );
 }

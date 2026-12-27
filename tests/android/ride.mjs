@@ -546,6 +546,8 @@ if (releaseApk) {
     adb('install', '-r', releaseApk);
     shell(`am start -W -n ${APP}/.MainActivity`);
     await find(/^Ride this$/, 40);
+    // The last rides are further down.
+    for (let i = 0; i < 3; i++) shell('input swipe 540 1700 540 500 300');
     await find(/^Emulator$/);
     shot('updated');
   });

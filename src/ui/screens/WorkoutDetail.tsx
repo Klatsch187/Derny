@@ -59,7 +59,7 @@ export function WorkoutDetail({ id }: { id: string }) {
                 </h1>
                 <p class="next-meta">
                   <span>{hours(stats.seconds)}</span>
-                  <span>load {Math.round(stats.load)}</span>
+                  {!w.test && <span>load {Math.round(stats.load)}</span>}
                 </p>
                 <button class="btn btn-ink next-go" onClick={() => startWorkout(w)}>
                   Ride this

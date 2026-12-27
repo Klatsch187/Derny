@@ -101,9 +101,11 @@ export interface Session {
   /** A ride that wasn't started from the plan but counts for this session. */
   rideId?: string;
   skipped?: boolean;
+  /** Left out for something else in the same week, so it isn't missing. */
+  instead?: boolean;
   /** Where the plan had it, after the rider moved it. */
   was?: string;
-  /** What the plan had here, after the rider made it easier. */
+  /** What the plan had here, after the rider made it easier, shorter or longer. */
   full?: Content;
   /** What the plan had here, after Derny has adjusted it to how earlier ones went. */
   base?: Content;

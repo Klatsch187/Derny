@@ -56,7 +56,8 @@ export interface Prefs {
   appHint: boolean;
   /** Suggest making a training plan, until it is waved off. */
   planHint: boolean;
-  lastWorkout: string | null;
+  /** How many minutes the rider had when they last said so. */
+  minutes: number | null;
 }
 
 /** One day's body numbers. All optional. */
@@ -83,4 +84,4 @@ export interface Backup {
 }
 
 export const DEFAULT_PROFILE: Profile = { ftp: 200, weight: 75, maxHr: 190, restingHr: 60, set: false, ftpHistory: [], updatedAt: 0 };
-export const DEFAULT_PREFS: Prefs = { sound: true, voice: false, autoPause: true, cadenceLight: true, lastWorkout: null, appHint: true, planHint: true };
+export const DEFAULT_PREFS: Prefs = { sound: true, voice: false, autoPause: true, cadenceLight: true, minutes: null, appHint: true, planHint: true };

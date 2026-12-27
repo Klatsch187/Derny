@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'preact/hooks';
 import { dayKey, addDays, weekStart } from '../../lib/metrics/form';
 import { APK, phoneBrowser } from '../../lib/release';
 import { draft, dropDraft, openSession, saveDraftAsRide } from '../../lib/ride/session';
-import { resultOf, sessionsIn, sessionsOn, statusOf } from '../../lib/plan/live';
+import { bestNow, cutTo, resultOf, sessionsIn, sessionsOn, statusOf, TIMES, usualTime } from '../../lib/plan/live';
+import type { Session } from '../../lib/plan/types';
 import { todayKey } from '../../lib/today';
 import { activities, body, form, myWorkouts, plan, PLANNED, plannedWorkout, prefs, profile, realRides, rides, savePrefs } from '../../lib/store/state';
 import { LIBRARY } from '../../lib/workout/library';
@@ -23,6 +24,7 @@ import { RideRows } from '../components/RideRows';
 import { SessionRow } from '../components/SessionRow';
 import { zoneFrom } from '../../lib/plan/land';
 import { TiredToday } from './plan/Plan';
+import { SkipSheet } from './plan/Sheets';
 
 export function startWorkout(w: Workout) {
   openSession(w);
@@ -116,69 +118,108 @@ const dueToday = () => {
   return p ? sessionsOn(p, today).filter((s) => s.sport === 'bike' && s.text && statusOf(s, today) === 'open') : [];
 };
 
+/** The lap with the ride of the plan or the best one for right now, and behind the arrows all the others. */
 function NextRide() {
   const due = dueToday();
-  const list = useMemo(() => [...due.map(plannedWorkout), ...myWorkouts.value, ...LIBRARY], [myWorkouts.value, due.map((s) => s.id + s.name).join()]);
+  /** Minutes the rider has. A ride of the plan takes as long as planned until they say something else. */
+  const [picked, setPicked] = useState<number | null>(null);
+  const time = picked ?? (due.length ? null : usualTime());
+  const first = due.length ? due.map((s, i) => ({ workout: time && !i ? cutTo(s, time) : plannedWorkout(s), label: 'Today', because: null })) : [{ ...bestNow(time!), label: 'Best now' }];
+  const list = [...first.map((x) => x.workout), ...[...myWorkouts.value, ...LIBRARY].filter((w) => !first.some((x) => x.workout.id === w.id))];
   const [chosen, setId] = useState<string | null>(null);
-  // Today's ride comes first, also when it only arrives while the page is open.
-  const id = chosen ?? list.find((w) => w.id.startsWith(PLANNED))?.id ?? prefs.value.lastWorkout ?? myWorkouts.value[0]?.id;
-  const found = list.findIndex((w) => w.id === id);
-  const index = found < 0 ? Math.max(0, list.findIndex((w) => w.id === 'sweet-spot-3x10')) : found;
+  const index = Math.max(0, list.findIndex((w) => w.id === chosen));
   const workout = list[index]!;
-  const planned = workout.id.startsWith(PLANNED);
+  const lead = first[index];
+  const session = lead && due[index];
+  const [skipping, setSkipping] = useState<Session | null>(null);
   const { ftp } = profile.value;
   const { segments, stats } = useMemo(() => {
     const { segments: s } = tryParse(workout.text);
     return { segments: s, stats: planStats(s, ftp) };
-  }, [workout, ftp]);
+  }, [workout.text, ftp]);
   const [ref, size] = useSize<HTMLElement>();
-  const move = (d: number) => setId(list[(index + d + list.length) % list.length]!.id);
+  const move = (d: number) => {
+    const to = (index + d + list.length) % list.length;
+    // The first one is whatever is best, also when that changes.
+    setId(to ? list[to]!.id : null);
+  };
   useKeys((e) => {
+    if (skipping) return;
     if (e.key === 'ArrowLeft') move(-1);
     if (e.key === 'ArrowRight') move(1);
   });
+  const have = (t: number) => {
+    const same = !!lead && time === t;
+    setId(null);
+    setPicked(due.length && same ? null : t);
+    if (!due.length) void savePrefs({ minutes: t });
+  };
 
   const swipe = useRef<number | null>(null);
   const w = size.width;
   const h = Math.min(480, Math.max(300, w * (w < 520 ? 0.8 : 0.58)), Math.max(280, innerHeight - 100));
   const band = Math.min(46, Math.max(28, w * 0.062));
+  const why = lead?.because ?? workout.description;
   return (
-    <section
-      class="next"
-      aria-label="Next ride"
-      ref={ref}
-      style={{ height: `${h}px` }}
-      onPointerDown={(e) => (swipe.current = e.clientX)}
-      onPointerUp={(e) => {
-        const dx = e.clientX - (swipe.current ?? e.clientX);
-        swipe.current = null;
-        if (Math.abs(dx) > 60) move(dx < 0 ? 1 : -1);
-      }}
-    >
-      <Velodrome segments={segments} ftp={ftp} width={w} height={h} band={band} margin={4} zone={stats.zone} flood>
-        <div class="next-card">
-          <button class="next-arrow" onClick={() => move(-1)} aria-label="Previous workout">
-            <IconLeft />
-          </button>
-          <div class="next-body">
-            {planned && <p class="next-for">Today</p>}
-            <a class="next-name" href={href(planned ? `/plan/${workout.id.slice(PLANNED.length)}` : `/workouts/${workout.id}`)}>
-              <Name>{workout.name}</Name>
-            </a>
-            <p class="next-meta">
-              <span>{hours(stats.seconds)}</span>
-              <span>load {Math.round(stats.load)}</span>
-            </p>
-            <button class="btn btn-ink next-go" onClick={() => startWorkout(workout)}>
-              Ride this
+    <div class="lead">
+      <section
+        class="next"
+        aria-label="Next ride"
+        ref={ref}
+        style={{ height: `${h}px` }}
+        onPointerDown={(e) => (swipe.current = e.clientX)}
+        onPointerUp={(e) => {
+          const dx = e.clientX - (swipe.current ?? e.clientX);
+          swipe.current = null;
+          if (Math.abs(dx) > 60) move(dx < 0 ? 1 : -1);
+        }}
+      >
+        <Velodrome segments={segments} ftp={ftp} width={w} height={h} band={band} margin={4} zone={stats.zone} flood>
+          <div class="next-card">
+            <button class="next-arrow" onClick={() => move(-1)} aria-label="Previous workout">
+              <IconLeft />
+            </button>
+            <div class="next-body">
+              {lead && <p class="next-for">{lead.label}</p>}
+              <a class="next-name" href={href(workout.id.startsWith(PLANNED) ? `/plan/${workout.id.slice(PLANNED.length)}` : `/workouts/${workout.id}`)}>
+                <Name>{workout.name}</Name>
+              </a>
+              <p class="next-meta">
+                <span>{hours(stats.seconds)}</span>
+                {!workout.test && <span>load {Math.round(stats.load)}</span>}
+              </p>
+              <button class="btn btn-ink next-go" onClick={() => startWorkout(workout)}>
+                Ride this
+              </button>
+            </div>
+            <button class="next-arrow" onClick={() => move(1)} aria-label="Next workout">
+              <IconRight />
             </button>
           </div>
-          <button class="next-arrow" onClick={() => move(1)} aria-label="Next workout">
-            <IconRight />
-          </button>
+        </Velodrome>
+      </section>
+      <div class="have">
+        <div class="choice choice-wide" role="group" aria-label="Minutes you have">
+          {TIMES.map((t) => (
+            <button key={t} aria-pressed={!!lead && time === t} aria-label={`${t} minutes`} onClick={() => have(t)}>
+              {t}
+            </button>
+          ))}
         </div>
-      </Velodrome>
-    </section>
+        <span class="have-unit" aria-hidden="true">
+          min
+        </span>
+        <p class="have-why" aria-live="polite">
+          <span>{why.length < 60 ? why : ''}</span>
+          {session && (
+            <button class="link" onClick={() => setSkipping(session)}>
+              Not today
+            </button>
+          )}
+        </p>
+      </div>
+      {skipping && <SkipSheet session={skipping} onClose={() => setSkipping(null)} />}
+    </div>
   );
 }
 

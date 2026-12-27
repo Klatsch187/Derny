@@ -38,6 +38,26 @@ export function PlanAbout() {
           <Src to="https://doi.org/10.1249/MSS.0000000000002968">30 runners</Src> over 10 km: 6.2% faster with an adjusted plan, 2.9% with a fixed one.
         </li>
       </Part>
+      <Part title="Best now">
+        <li>
+          Hard needs a day between: recovery takes <Src to="https://doi.org/10.1007/s40279-013-0083-4">24 to 48 h after threshold, 48 h or more after harder</Src>.
+        </li>
+        <li>
+          Little time: 30/15 s intervals. After 10 weeks <Src to="https://doi.org/10.1111/sms.12165">VO2 max +9%</Src>, with long ones +3%, in 16 cyclists.
+        </li>
+        <li>
+          Nothing hard that ends after 10 pm: it <Src to="https://doi.org/10.1007/s40279-018-1015-0">may cost sleep</Src>.
+        </li>
+        <li>With a plan: what you missed this week, otherwise easy.</li>
+      </Part>
+      <Part title="Skipping">
+        <li>
+          Hard ones move, easy ones make room. Fitness lasts <Src to="https://doi.org/10.1519/JSC.0000000000003964">up to 15 weeks with 33 to 66% less time</Src>, if it stays hard.
+        </li>
+        <li>
+          One skipped hardly matters. After a break of 7 days or more, runners were <Src to="https://doi.org/10.3389/fspor.2022.1096124">5 to 8% slower</Src> in the marathon.
+        </li>
+      </Part>
       <Part title="Cadence">
         <li>
           A range around your own. <Src to="https://doi.org/10.1123/ijspp.2016-0574">7 studies</Src>: no strong evidence for a prescribed low cadence.

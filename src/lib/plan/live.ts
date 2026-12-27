@@ -1,14 +1,23 @@
 import { computed } from '@preact/signals';
-import { changeBy, learnFrom } from '../fitness/now';
+import { expectedEffort } from '../fitness/evidence';
+import { changeBy, fitness, learnFrom } from '../fitness/now';
+import { tiredness } from '../fitness/tired';
 import { addDays, dayKey, weekStart } from '../metrics/form';
 import type { Ride } from '../ride/types';
-import { todayKey } from '../today';
-import { activities, deleteActivity, newId, plan, PLANNED, profile, putActivity, putPlan, realRides, updateRide } from '../store/state';
-import { adapted, contentOf, judgeSession, reasonFor, rungOf, workDone, type Went } from './adapt';
+import { rightNow, todayKey } from '../today';
+import { activities, body, deleteActivity, findRide, form, newId, plan, PLANNED, plannedWorkout, prefs, profile, putActivity, putPlan, realRides, updateRide } from '../store/state';
+import { LIBRARY } from '../workout/library';
+import type { Workout } from '../workout/types';
+import { adapted, contentOf, judgeSession, reasonFor, rungOf, withContent, workDone, type Went } from './adapt';
 import { isHard, type Option } from './advise';
+import { described, rungFrom } from './bike';
 import { daysBetween } from './build';
 import { eased } from './ease';
+import { fitted } from './fit';
+import { demanding as tough, goodToday, instead, kindOf, weekWith, type Around, type Instead, type Item } from './instead';
 import { loadFrom, nextWalk } from './land';
+import { best, type Moment, type Training } from './moment';
+import { isIntervals, make, madeOf, nowId, nowWorkout } from './now';
 import { isLegs, legsDone, musclesOf, strengthLoad } from './strength';
 import type { Activity, Content, Muscles, Plan, PlanInput, Session, Sport } from './types';
 
@@ -101,7 +110,7 @@ export const moveSession = (id: string, date: string) =>
 
 export async function skipSession(id: string, skipped: boolean) {
   await change(id, (s) => {
-    const { skipped: _, ...rest } = s;
+    const { skipped: _, instead: __, ...rest } = s;
     return skipped ? { ...rest, skipped } : rest;
   });
   await adaptPlan();
@@ -113,6 +122,133 @@ export async function linkRide(id: string, rideId: string | null) {
     return rideId ? { ...rest, rideId } : s.skipped ? { ...rest, skipped: true } : rest;
   });
   await adaptPlan();
+}
+
+/* ---------- when a training falls out ---------- */
+
+/** Minutes from which on a training counts as a long one. */
+const LONG: Partial<Record<Sport, number>> = { bike: 100, run: 70, swim: 90 };
+
+/** How hard a ride was, 1 to 10: what the rider says, otherwise what its watts say. */
+const feltLike = (r: Ride) => r.effort ?? (r.summary.evidence ? expectedEffort(r.summary.evidence.strain) : (r.summary.intensity ?? 0) >= 0.88 ? 7 : 3);
+
+/** Everything that was done, planned or not, as far as it matters for what comes next. The latest last. */
+const trainings = computed((): Training[] => {
+  const p = plan.value;
+  const of = new Map<string, Session>();
+  for (const s of p?.sessions ?? []) {
+    const r = resultOf(s);
+    if (r) of.set(r.ride?.id ?? r.activity!.id, s);
+  }
+  const since = addDays(todayKey(), -34);
+  const rides = realRides.value.flatMap((r): (Training & { at: number })[] => {
+    const date = rideDay(r);
+    const minutes = Math.round(r.summary.seconds / 60);
+    if (date < since || minutes < 10) return [];
+    const s = of.get(r.id);
+    const kind = s ? kindOf(s) : r.test ? 'test' : feltLike(r) >= 6 ? 'hard' : minutes >= LONG.bike! ? 'long' : 'easy';
+    return [{ date, sport: 'bike', kind, name: r.name, minutes, at: r.startedAt, ...(r.summary.powerZones ? { zones: r.summary.powerZones } : {}) }];
+  });
+  const others = activities.value.flatMap((a): (Training & { at: number })[] => {
+    if (a.date < since) return [];
+    const s = a.sessionId ? of.get(a.id) : undefined;
+    const kind = s ? kindOf(s) : a.sport === 'strength' ? (isLegs(a) ? 'legs' : 'upper') : a.sport === 'race' ? 'race' : a.effort >= 6 && a.sport !== 'swim' ? 'hard' : a.minutes >= LONG[a.sport]! ? 'long' : 'easy';
+    return [{ date: a.date, sport: a.sport, kind, name: a.name, minutes: a.minutes, at: a.updatedAt }];
+  });
+  return [...rides, ...others].sort((x, y) => (x.date === y.date ? x.at - y.at : x.date < y.date ? -1 : 1));
+});
+
+const clockOf = (now: Date) => now.getHours() * 60 + now.getMinutes();
+/** Nobody starts anything after half past eight just because it fell out on another day. */
+const EVENING = 20 * 60 + 30;
+
+const around = (now = rightNow()): Around => {
+  const today = todayKey();
+  return { today, late: clockOf(now) >= EVENING, open: (s) => statusOf(s, today) === 'open', done: (day): Item[] => trainings.value.filter((x) => x.date === day), id: newId };
+};
+
+/** What could be done instead of a training of the plan, the best first. */
+export const insteadOf = (s: Session): Instead[] => (plan.value ? instead(plan.value, s, around()) : []);
+
+/** Minutes and load of its week, as planned and without it. */
+export const weekOf = (s: Session) => ({ planned: weekWith(plan.value!, s, around()), without: weekWith(plan.value!, s, around(), true) });
+
+/** Changes the plan, and gives back how to undo that. */
+export async function take(o: Pick<Instead, 'sessions'>): Promise<() => Promise<void>> {
+  const before = plan.value;
+  if (!before) return () => Promise.resolve();
+  await putPlan({ ...before, sessions: o.sessions, updatedAt: Date.now() });
+  await adaptPlan();
+  return () => putPlan({ ...before, updatedAt: Date.now() });
+}
+
+/* ---------- the best ride for right now ---------- */
+
+/** A ride of the plan for the time there is. It still counts for the plan, see `settle`. */
+export function cutTo(s: Session, minutes: number): Workout {
+  const w = plannedWorkout(s);
+  if (Math.abs(minutes - s.minutes) < 5) return w;
+  const c = plan.value && fitted(s, minutes, plan.value);
+  return c?.text ? { ...w, name: c.name, description: c.why, text: c.text } : w;
+}
+
+/** Bedtime is around eleven, and the last hour before it should be calm. */
+const CALM = 22 * 60;
+
+type Situation = Omit<Moment, 'minutes' | 'late'>;
+let known: { key: unknown[]; value: Situation } | null = null;
+
+/** Everything about the moment except the time of day. Only worked out anew when something has changed. */
+function situation(): Situation {
+  const today = todayKey();
+  const key = [today, plan.value, realRides.value, activities.value, body.value, profile.value];
+  if (known && key.every((k, i) => k === known!.key[i])) return known.value;
+  const p = plan.value;
+  const done = trainings.value.filter((x) => x.date >= addDays(today, -27) && x.date <= today);
+  const mine = p ? sessionsIn(p, weekStart(today)) : [];
+  const state = tiredness(fitness.value, body.value, today, (t) => dayKey(new Date(t)));
+  const hours = recentTraining(today)?.hours ?? 0;
+  const curve = form.value;
+  const hard = done.findLast((x) => tough(x) && x.sport !== 'strength');
+  const idle = hard ? daysBetween(hard.date, today) : 28;
+  const levels = ladders(p, today);
+  // As after a break in a plan, it starts a step or two lower.
+  if (idle > 13) for (const f of Object.keys(levels)) levels[f] = Math.max(0, levels[f]! - (idle >= 28 ? 3 : 1));
+  const value: Situation = {
+    today,
+    done,
+    ahead: (p?.sessions ?? []).filter((s) => s.date >= today && s.date < addDays(today, 9) && statusOf(s, today) === 'open').map((s) => ({ date: s.date, sport: s.sport, kind: kindOf(s), name: s.name, minutes: s.minutes })),
+    tired: state?.tired ? state.text : null,
+    // Fitness is an average over six weeks. Before that it only looks as if everything was too much.
+    form: curve.length >= 42 ? curve.at(-1)!.form : null,
+    unsure: fitness.value.doubt > 0.13,
+    levels,
+    entry: hours >= 8 ? 2 : hours >= 4.5 ? 1 : 0,
+    plan: p ? { light: p.weeks.findLast((w) => w.start <= today)?.rest ?? false, hard: new Set(mine.filter((s) => ['hard', 'legs', 'test'].includes(kindOf(s))).map((s) => s.date)).size } : null,
+    // Whoever has just left out the one of today doesn't want to see it again.
+    missed: mine.filter((s) => s.sport === 'bike' && s.text && !s.instead && s.date < today && ['missed', 'skipped'].includes(statusOf(s, today)) && s.date >= p!.from).map((session) => ({ session, good: goodToday(p!, session, around()) })),
+  };
+  known = { key, value };
+  return value;
+}
+
+/** The best ride for as long as the rider has, and why. */
+export function bestNow(minutes: number, now = rightNow()): { workout: Workout; because: string } {
+  const clock = clockOf(now);
+  const s = best({ ...situation(), minutes, late: clock + minutes > CALM || clock < 4 * 60 });
+  const workout = s.session ? cutTo(s.session, minutes) : s.test ? LIBRARY.find((w) => w.id === 'ftp-ramp')! : nowWorkout(nowId(s.made!))!;
+  return { workout, because: s.because };
+}
+
+/** Times to choose from, in minutes. */
+export const TIMES = [20, 30, 45, 60, 90, 120];
+
+/** The time that suits this rider: what they chose last, otherwise what their rides usually take. */
+export function usualTime(): number {
+  if (prefs.value.minutes) return prefs.value.minutes;
+  const list = realRides.value.slice(0, 8).map((r) => r.summary.seconds / 60).filter((m) => m >= 15).sort((a, b) => a - b);
+  const mid = list.length ? list[Math.floor(list.length / 2)]! : 45;
+  return TIMES.reduce((a, b) => (Math.abs(b - mid) < Math.abs(a - mid) ? b : a));
 }
 
 const bare = (s: Session): Session => ({
@@ -202,8 +338,22 @@ export async function adaptPlan() {
 /** Why a training isn't what the plan had there at first. */
 export const adjustmentOf = (p: Plan, s: Session) => reasonFor(p, s, wentOf);
 
+/** A ride of the plan that was cut to the time there was, or made longer, is what the plan has there from now on. */
+async function settle(rideId: string) {
+  const r = findRide(rideId);
+  const s = r?.workoutId?.startsWith(PLANNED) ? findSession(r.workoutId.slice(PLANNED.length)) : null;
+  if (!r?.workoutText || !s?.text || r.workoutText === plannedWorkout(s).text || planned.value.get(s.id) !== r) return;
+  const c = described(r.name, r.workoutText, s.why);
+  if (r.summary.seconds / 60 < c.minutes * ENOUGH) return;
+  // The same intervals with more or less around them are still the same rung, and so are more of them.
+  const [was, now] = [rungFrom(s.name), rungFrom(r.name)];
+  const kept = s.rung && (r.name === s.name || (was && now && was[0] === now[0] && now[1] > was[1]));
+  await change(s.id, (x) => ({ ...withContent(x, kept ? { ...c, rung: s.rung! } : c), full: x.full ?? contentOf(x) }));
+}
+
 /** Everything that follows from a ride: first the FTP, then the plan. */
 export async function takeIn(rideId: string) {
+  await settle(rideId);
   await learnFrom(rideId);
   await adaptPlan();
 }
@@ -295,17 +445,32 @@ export function recentTraining(today = todayKey()): Recent | null {
   return { hours: Math.round((list.reduce((a, x) => a + x.minutes, 0) / weeks / 60) * 10) / 10, longRide: longest('bike'), longRun: longest('run') };
 }
 
+/** The rung that comes next on every ladder, by the plan's intervals and those that Derny suggested on the spot. */
+function ladders(p: Plan | null, today: string): Record<string, number> {
+  const levels: Record<string, number> = { ...p?.input.progress?.levels };
+  const planned = (p?.sessions ?? []).flatMap((s) => {
+    const rung = s.date <= today && resultOf(s) ? rungOf(s) : null;
+    return rung ? [{ date: s.date, family: rung[0], level: rung[1], shift: wentOf(s)?.shift ?? 0 }] : [];
+  });
+  const own = realRides.value.flatMap((r) => {
+    const m = madeOf(r.workoutId);
+    if (!m || !isIntervals(m.kind) || rideDay(r) > today) return [];
+    const ride = make(m);
+    const { shift } = judgeSession(ride.effort, { share: r.laps.length ? workDone(r, ride.text!) : r.summary.seconds / 60 / ride.minutes, ...(r.effort ? { effort: r.effort } : {}), gaveWay: r.summary.evidence?.gaveWay ?? 0, ftp: Math.sign((changeBy(r.id)?.ftp ?? 0) - (changeBy(r.id)?.from ?? 0)) });
+    // In little time there are fewer repetitions than the ladder has. That holds a level, but doesn't raise it.
+    const whole = (rungFrom(ride.name)?.[1] ?? -1) >= m.level;
+    return whole || shift < 0 ? [{ date: rideDay(r), family: m.kind as string, level: m.level, shift: whole ? shift : shift - 1 }] : [];
+  });
+  for (const x of [...planned, ...own].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) levels[x.family] = Math.max(0, x.level + 1 + x.shift);
+  return levels;
+}
+
 /** The input for the rest of a running plan: where the rider is now, not where the plan wanted them to be. */
 export function currentInput(p: Plan, today = todayKey()): PlanInput {
   const now = recentTraining(today);
   const done = p.sessions.filter((s) => s.date <= today && resultOf(s));
-  const levels: Record<string, number> = { ...p.input.progress?.levels };
-  let last = '';
-  for (const s of done) {
-    if (isHard(s)) last = s.date;
-    const rung = rungOf(s);
-    if (rung) levels[rung[0]] = Math.max(0, rung[1] + 1 + (wentOf(s)?.shift ?? 0));
-  }
+  const levels = ladders(p, today);
+  const last = done.findLast(isHard)?.date;
   // Two weeks without anything hard, and it starts a step or two lower.
   const gap = last ? daysBetween(last, today) : p.sessions.some((s) => isHard(s) && s.date < today) ? 21 : 0;
   const down = gap > 28 ? 3 : gap > 13 ? 1 : 0;
@@ -329,7 +494,7 @@ export function behind(p: Plan, today = todayKey()): { missed: number; of: numbe
   // Nobody wants to hear this in the first week.
   if ((p.quietUntil && today < p.quietUntil) || daysBetween(p.from, today) < 7) return null;
   const since = [addDays(today, -14), p.from].sort().at(-1)!;
-  const list = p.sessions.filter((s) => s.date >= since && s.date < today && s.sport !== 'race' && s.sport !== 'strength');
+  const list = p.sessions.filter((s) => s.date >= since && s.date < today && s.sport !== 'race' && s.sport !== 'strength' && !s.instead);
   const asked = list.reduce((a, s) => a + s.load, 0);
   if (list.length < 4 || !asked) return null;
   const got = list.reduce((a, s) => a + Math.min(s.load * 1.2, resultOf(s)?.load ?? 0), 0);

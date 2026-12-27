@@ -198,7 +198,6 @@ export class RideSession {
   start() {
     cues.unlock();
     void host.keepAwake(true);
-    void savePrefs({ lastWorkout: this.workout.id });
     this.engine.start();
   }
 

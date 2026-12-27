@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { judge, option } from '../../src/lib/plan/advise';
-import { adaptPlan, adjustmentOf, adjustPlan, behind, currentInput, didIt, easeSession, easier, endPlan, extraLegs, findSession, legsNote, linkRide, logActivity, looseRides, moveSession, quiet, recentTraining, restoreSession, rateRide, resultOf, sessionsOn, skipSession, startPlan, statusOf, undoResult } from '../../src/lib/plan/live';
+import { adaptPlan, adjustmentOf, adjustPlan, behind, bestNow, currentInput, cutTo, didIt, easeSession, easier, endPlan, extraLegs, findSession, insteadOf, legsNote, linkRide, logActivity, looseRides, moveSession, quiet, recentTraining, restoreSession, rateRide, resultOf, sessionsOn, skipSession, startPlan, statusOf, take, takeIn, TIMES, undoResult, usualTime, weekOf } from '../../src/lib/plan/live';
 import { isLegs } from '../../src/lib/plan/strength';
 import type { PlanInput, Session } from '../../src/lib/plan/types';
 import { addDays, weekStart } from '../../src/lib/metrics/form';
@@ -272,6 +272,113 @@ describe('A plan in use', () => {
     expect(ids).toEqual(expect.arrayContaining(planned.map((s) => s.id)));
     const count = (list: Pick<Session, 'date' | 'role' | 'sport'>[], legs: boolean) => week(list).filter((s) => isLegs(s) === legs).length;
     for (const legs of [true, false]) expect(count(state.plan.value!.sessions, legs)).toBeLessThanOrEqual(Math.max(count(before.sessions, legs), count(o.sessions, legs)));
+  });
+
+  describe('when a ride falls out or there is less time', () => {
+    const cycling: PlanInput = { ...rider, goal: 'ftp', date: '2027-03-21', days: [0, 60, 60, 60, 45, 120, 90], hours: 4, longRide: 90, strength: { legs: 0, other: 0, minutes: 60, sameDay: true } };
+    beforeEach(() => startPlan(cycling, option(cycling, 'steady', '2026-12-26')));
+    /** The first hard ride of the second week. */
+    const hard = () => find((s) => s.role === 'bike-hard' && s.date >= '2027-01-04');
+
+    it('changes the plan and changes it back', async () => {
+      const s = hard();
+      at(s.date);
+      const before = state.plan.value!;
+      const [way] = insteadOf(s);
+      const undo = await take(way!);
+      expect(state.plan.value!.sessions).not.toEqual(before.sessions);
+      expect(findSession(s.id)!.date).toBe(way!.changes.find((c) => c.before?.id === s.id)!.after!.date);
+      await undo();
+      expect(state.plan.value!.sessions).toEqual(before.sessions);
+      const { planned, without } = weekOf(s);
+      expect(planned.load - without.load).toBe(s.load);
+    });
+
+    it('doesn’t count as missed what was left out for something else', async () => {
+      const list = state.plan.value!.sessions.filter((s) => s.date < '2027-01-08');
+      await state.putPlan({ ...state.plan.value!, sessions: state.plan.value!.sessions.map((s) => (list.includes(s) ? { ...s, skipped: true } : s)) });
+      expect(behind(state.plan.value!, '2027-01-08')).not.toBeNull();
+      await state.putPlan({ ...state.plan.value!, sessions: state.plan.value!.sessions.map((s) => (s.skipped ? { ...s, instead: true } : s)) });
+      expect(behind(state.plan.value!, '2027-01-08')).toBeNull();
+      // Put back, it is an ordinary training again.
+      await skipSession(list[0]!.id, false);
+      expect(findSession(list[0]!.id)).toEqual(list[0]);
+    });
+
+    it('cuts a ride to the time there is, and it still counts', async () => {
+      const s = hard();
+      for (const x of state.plan.value!.sessions.filter((x) => x.date < s.date)) await ridden(x);
+      at(s.date);
+      const w = cutTo(s, 30);
+      expect(w.id).toBe(`plan:${s.id}`);
+      expect(w.text).not.toBe(s.text);
+      expect(cutTo(s, s.minutes + 3).text).toBe(s.text);
+      const later = state.plan.value!.sessions.filter((x) => x.rung?.startsWith(`${s.rung!.split(':')[0]}:`) && x.date > s.date);
+      await state.putRide(ride('short', s.date, 30, { name: w.name, workoutId: w.id, workoutText: w.text, laps: laps(w.text) }), null);
+      await rateRide('short', 5);
+      const now = findSession(s.id)!;
+      expect(now).toMatchObject({ name: w.name, minutes: 30, text: w.text, full: { name: s.name, minutes: s.minutes } });
+      expect(resultOf(now)).toMatchObject({ minutes: 30 });
+      expect(statusOf(now)).toBe('done');
+      // The step on the ladder wasn't taken, so it comes again.
+      const next = findSession(later[0]!.id)!;
+      expect(next.rung).toBe(s.rung);
+      expect(adjustmentOf(state.plan.value!, next)).toMatchObject({ outcome: 'less', after: { id: s.id } });
+    });
+
+    it('stays on the ladder when only the easy riding around the intervals changes', async () => {
+      const s = hard();
+      for (const x of state.plan.value!.sessions.filter((x) => x.date < s.date)) await ridden(x);
+      at(s.date);
+      const w = cutTo(s, 90);
+      expect(w.name).toBe(s.name);
+      expect(w.text).not.toBe(s.text);
+      const later = state.plan.value!.sessions.find((x) => x.rung?.startsWith(`${s.rung!.split(':')[0]}:`) && x.date > s.date)!;
+      // Stopped right after the start, it changes nothing.
+      await state.putRide(ride('started', s.date, 10, { name: w.name, workoutId: w.id, workoutText: w.text, laps: [] }), null);
+      await takeIn('started');
+      expect(findSession(s.id)).toEqual(s);
+      await state.putRide(ride('longer', s.date, 90, { name: w.name, workoutId: w.id, workoutText: w.text, laps: laps(w.text) }), null);
+      await takeIn('longer');
+      expect(findSession(s.id)).toMatchObject({ name: s.name, minutes: s.minutes + 30, rung: s.rung, full: { minutes: s.minutes } });
+      expect(findSession(later.id)).toEqual(later);
+    });
+
+    it('doesn’t suggest again what was just left out', async () => {
+      const s = hard();
+      for (const x of state.plan.value!.sessions.filter((x) => x.date < s.date)) await ridden(x);
+      at(s.date);
+      await skipSession(s.id, true);
+      expect(bestNow(60).workout.id).toMatch(/^now:/);
+    });
+
+    it('suggests what was left out as soon as it fits again', async () => {
+      const s = hard();
+      expect(s.date).toBe('2027-01-05');
+      for (const x of state.plan.value!.sessions.filter((x) => x.date < s.date)) await ridden(x, 1, { summary: { load: x.load, seconds: x.minutes * 60, peaks: {} } as unknown as Ride['summary'] });
+      at(s.date);
+      // The day itself is the plan's.
+      expect(bestNow(30)).toMatchObject({ because: `${s.name} today`, workout: { name: 'Easy spin' } });
+      at('2027-01-06');
+      await skipSession(s.id, true);
+      expect(bestNow(60).because).toMatch(/^Tempo .* tomorrow$/);
+      // Without the one on Thursday, Wednesday is a good day for it.
+      const other = find((x) => x.date === '2027-01-07');
+      await moveSession(other.id, '2027-01-08');
+      expect(bestNow(60)).toMatchObject({ because: 'Makes up for Tuesday', workout: { id: `plan:${s.id}`, name: s.name } });
+      expect(bestNow(30)).toMatchObject({ workout: { id: `plan:${s.id}`, name: 'Sweet spot 2 x 7' } });
+      expect(bestNow(60, new Date('2027-01-06T21:30:00')).because).toMatch(/^Late/);
+    });
+  });
+
+  it('knows how much time the rider usually has', async () => {
+    expect(usualTime()).toBe(45);
+    for (const [i, m] of [31, 33, 58].entries()) await state.putRide(ride(`t${i}`, `2026-12-2${i}`, m), null);
+    expect(usualTime()).toBe(30);
+    await state.savePrefs({ minutes: 90 });
+    expect(usualTime()).toBe(90);
+    await state.savePrefs({ minutes: null });
+    expect(TIMES).toContain(usualTime());
   });
 
   it('is part of the backup and ends on request', async () => {

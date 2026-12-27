@@ -127,6 +127,43 @@
   padding: 0 30px;
   font: 750 19px/1 var(--num);
 }
+/* How much time there is, and why this one. */
+.lead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.have {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  width: 100%;
+  max-width: 480px;
+  justify-self: center;
+}
+.have .choice button {
+  padding: 0 4px;
+  min-height: 42px;
+  font: 650 17px/1 var(--num);
+}
+.have-unit {
+  color: var(--chalk-2);
+}
+.have-why {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0 1.1em;
+  min-height: 32px;
+  text-align: center;
+  color: var(--chalk-2);
+}
+.have-why .link {
+  color: var(--chalk);
+}
 .home-side {
   display: grid;
   gap: 34px;
@@ -1108,6 +1145,59 @@ tbody tr {
   .movedays button:not(:disabled):hover b {
     text-decoration: underline;
     text-underline-offset: 4px;
+  }
+}
+/* What there is instead of a training that falls out. */
+.ways {
+  display: grid;
+  gap: 10px;
+}
+.way {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  padding: 14px 16px 13px;
+  border-radius: 18px;
+  text-align: left;
+  background: var(--asphalt);
+}
+.way > b {
+  font: 700 19px/1.2 var(--num);
+}
+.way > .row-numbers {
+  font-size: 15px;
+}
+.way-skip {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--seam);
+}
+.way-days {
+  display: grid;
+  gap: 5px;
+  line-height: 1.35;
+}
+.way-day {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+}
+.way-day > b {
+  font-weight: 600;
+}
+.way-day > .soft {
+  font-size: 15px;
+  text-align: right;
+}
+.way-day[data-out] > :nth-child(2) {
+  text-decoration: line-through;
+  color: var(--chalk-3);
+}
+@media (hover: hover) {
+  .way:hover > b {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1.5px;
   }
 }
 .notes {

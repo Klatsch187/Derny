@@ -99,10 +99,52 @@ export interface HardOptions {
   level: number;
   /** Time there is, in minutes. */
   most: number;
-  goal: Goal;
+  goal: Pick<Goal, 'race'>;
+  /** Use all of that time, with easy riding after the intervals. */
+  fill?: boolean;
 }
 
-export function hardRide({ family, level, most, goal }: HardOptions): Ride {
+const LABEL: Record<Exclude<Family, 'micro' | 'overunder'>, string> = { tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Threshold', vo2: 'VO2 max', race: 'Race pace' };
+
+/** Up to so many minutes, intervals make do with a shorter warm-up. */
+const SHORT = 30;
+
+/**
+ * Intervals for little time: one block in 20 minutes, two in half an hour. Above threshold these are 30 s hard and
+ * 15 s easy, which brought cyclists more than long intervals did (Rønnestad and others, 2015).
+ */
+function squeezed({ family, level, most, goal }: HardOptions): Ride {
+  const two = most >= 26;
+  const cool = two ? 4 : 3;
+  const room = most - cool - (two ? 7 : 5);
+  const above = family === 'vo2' || family === 'micro';
+  let name: string;
+  let main: string;
+  let length: number;
+  if (above) {
+    const rest = two ? 3 : 1;
+    const reps = Math.max(6, Math.min(13, (two ? 8 : 10) + level, Math.floor((room / (two ? 2 : 1) - rest) / 0.75)));
+    const set = `${reps}x (30s 118% @100, 15s 50%), ${min(rest)} 50%`;
+    name = `30/15s ${two ? 2 : 1} x ${reps}`;
+    main = two ? `2x (${set})` : set;
+    length = (reps * 0.75 + rest) * (two ? 2 : 1);
+  } else {
+    const kind = family === 'overunder' ? 'threshold' : family;
+    const rest = two ? 2 : 1;
+    const work = Math.max(4, Math.floor(room / 2) - rest);
+    const percent = { tempo: 84, sweetspot: 90, threshold: 100, race: goal.race.percent }[kind];
+    name = `${LABEL[kind]} 2 x ${work}`;
+    main = `2x ${min(work)} ${percent}% @90, ${min(rest)} 50%`;
+    length = 2 * (work + rest);
+  }
+  return finish({ name, effort: above ? 6 : 5, why: WHY[family], text: [`${min(Math.max(4, most - cool - length))} 45-80%`, main, `${min(cool)} 55-40%`].join('\n') });
+}
+
+export function hardRide(o: HardOptions): Ride {
+  const { level, most, goal } = o;
+  let { family } = o;
+  if (most <= SHORT) return squeezed(o);
+  const time = (needed: number) => (o.fill ? Math.max(most, needed) : needed);
   // These two need some time to make sense.
   if ((family === 'micro' && most < 40) || (family === 'overunder' && most < 48)) family = 'threshold';
   const why = WHY[family];
@@ -110,13 +152,13 @@ export function hardRide({ family, level, most, goal }: HardOptions): Ride {
     const room = most - WARM - COOL - 4;
     const [sets, reps] = pick(MICRO, level, room, ([s, r]) => s! * (r! * 0.75 + 4)) as [number, number];
     const length = sets * (reps * 0.75 + 4);
-    return compose(`30/15s ${sets} x ${reps}`, [`${sets}x (${reps}x (30s 118% @100, 15s 50%), 4m 50%)`], length, Math.ceil(length) + WARM + COOL + 4, { primer: true, effort: 7, why });
+    return compose(`30/15s ${sets} x ${reps}`, [`${sets}x (${reps}x (30s 118% @100, 15s 50%), 4m 50%)`], length, time(Math.ceil(length) + WARM + COOL + 4), { primer: true, effort: 7, why });
   }
   if (family === 'overunder') {
     const room = most - WARM - COOL - 4;
     const [sets, reps] = pick(OVERUNDER, level, room, ([s, r]) => s! * (r! * 3 + 5)) as [number, number];
     const length = sets * (reps * 3 + 5);
-    return compose(`Over-unders ${sets} x ${reps * 3}`, [`${sets}x (${reps}x (2m 92%, 1m 107%), 5m 50%)`], length, length + WARM + COOL + 4, { primer: true, effort: 7, why });
+    return compose(`Over-unders ${sets} x ${reps * 3}`, [`${sets}x (${reps}x (2m 92%, 1m 107%), 5m 50%)`], length, time(length + WARM + COOL + 4), { primer: true, effort: 7, why });
   }
   const race = goal.race.percent;
   const list: readonly (readonly number[])[] =
@@ -136,11 +178,27 @@ export function hardRide({ family, level, most, goal }: HardOptions): Ride {
   if (total(set) > room) set = [...SMALL[family], list[0]![3]!];
   const [reps, work, rest, percent] = set;
   const length = reps * (work + rest);
-  const label = { tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Threshold', vo2: 'VO2 max', race: 'Race pace' }[family];
   const cue = { tempo: '@88', sweetspot: '@90', threshold: '@92', vo2: '@98', race: '@88' }[family];
   const effort = { tempo: 6, sweetspot: 6, threshold: 7, vo2: 8, race: race >= 87 ? 7 : 5 }[family];
-  return compose(`${label} ${reps} x ${work}`, [`${reps}x ${min(work)} ${percent}% ${cue}, ${min(rest)} ${family === 'race' && race < 87 ? 58 : 50}%`], length, length + WARM + COOL + (primer ? 4 : 0), { primer, effort, why });
+  return compose(`${LABEL[family]} ${reps} x ${work}`, [`${reps}x ${min(work)} ${percent}% ${cue}, ${min(rest)} ${family === 'race' && race < 87 ? 58 : 50}%`], length, time(length + WARM + COOL + (primer ? 4 : 0)), { primer, effort, why });
 }
+
+const LISTS: Partial<Record<Family, readonly (readonly number[])[]>> = { tempo: TEMPO, sweetspot: SWEETSPOT, threshold: THRESHOLD, vo2: VO2, micro: MICRO, overunder: OVERUNDER.map(([n, r]) => [n, r * 3]) };
+
+/** Which intervals a ride has and how far up their ladder they are, by its name: -1 if they aren't on it. Null for everything else. */
+export function rungFrom(name: string): [family: Family, level: number] | null {
+  const m = /^(.+?) (\d+) x (\d+)$/.exec(name);
+  if (!m) return null;
+  const family = m[1] === '30/15s' ? 'micro' : m[1] === 'Over-unders' ? 'overunder' : (Object.entries(LABEL).find(([, l]) => l === m[1])?.[0] as Family | undefined);
+  if (!family) return null;
+  return [family, LISTS[family]?.findIndex(([n, w]) => n === Number(m[2]) && w === Number(m[3])) ?? -1];
+}
+
+/** Everything a plan needs to know about a ride that it hasn't made itself. */
+export const described = (name: string, text: string, why: string): Ride => {
+  const effort = effortOf(text, 2);
+  return finish({ name, text, why, effort: Math.max(effort, 2) });
+};
 
 /** How hard easy riding is, in percent of FTP. */
 const EASY: Record<StyleId, number> = { steady: 66, polarized: 61, compact: 68 };

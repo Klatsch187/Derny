@@ -15,6 +15,7 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 ## What it does
 
 - **Rides:** ERG control, cadence range, automatic pause, reconnects, picks up a ride after a crash
+- **Best now:** say how many minutes you have, and the ride page shows the workout that fits the moment
 - **Workouts:** 13 included, or your own in a few lines of text; imports `.zwo`, `.erg`, `.mrc`, exports `.zwo`
 - **[Plans](#training-plans):** sprint triathlon to Ironman, long ride, higher FTP or fitness, around your strength training
 - **[Fitness](#your-fitness):** FTP, zones and plan follow your heart rate, your effort and your best efforts
@@ -90,7 +91,7 @@ The Android app shares the watch with the COROS app. For a laptop, switch off Bl
 
 ![Week 12 of an Ironman plan on a laptop, with sample data](docs/plan.png)
 
-Pick a goal, a date, your time per day, your strength training and where you are now. Derny says whether it fits, recommends one of three plans and puts every session on a day. Move, ease or skip any of them, or export them as a calendar file.
+Pick a goal, a date, your time per day, your strength training and where you are now. Derny says whether it fits, recommends one of three plans and puts every session on a day. Move or ease any of them, or export them as a calendar file.
 
 | Rule | |
 | --- | --- |
@@ -112,6 +113,32 @@ The plan changes with you:
 | Much too easy | one step skipped |
 | 2 signs of tiredness, or an unplanned leg day | an easy day |
 | Many sessions missed | the rest is planned anew |
+
+Skip a session, and Derny shows what else you could do, with the hours and the load your week would have:
+
+| Way | What changes |
+| --- | --- |
+| Another day | only this session |
+| Change the week | up to 3 sessions swap days, or an easy one makes room |
+| Spread it | a short one on another day, longer easy rides, a new one if a day is free |
+| Only 30 min | same day, same watts, fewer intervals |
+
+It weighs hard days in a row, tired legs, your time per day and a day off. If nothing is better than skipping, it says so.
+
+### Best now
+
+On days without a planned ride, the ride page suggests one for the minutes you have:
+
+| Situation | Suggestion |
+| --- | --- |
+| Tired, or something hard today | easy spin |
+| Hard yesterday or tomorrow, 3 hard days in a week, or late evening | easy |
+| Missed a session of this week that still fits | that one, cut to your time |
+| Nothing missed in your plan | easy |
+| No plan, 90 min and no long ride for a week | long ride |
+| No plan otherwise | intervals, above threshold and at threshold in turn |
+
+The arrows lead to all other workouts. A planned ride can be cut to your minutes too, and still counts.
 
 "How it works" in the app links the studies. [`tests/unit/plan.test.ts`](tests/unit/plan.test.ts) checks the rules for hundreds of made-up riders.
 

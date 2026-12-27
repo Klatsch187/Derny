@@ -216,9 +216,10 @@ test('logs a swim, moves a ride, eases it, leaves it out, and undoes that', asyn
   await expect(page.locator('.next-meta')).toContainText('Sat 2 Jan');
 
   await page.getByRole('button', { name: 'Easier' }).click();
-  await expect(page.getByText('Eased from Long ride')).toBeVisible();
+  await expect(page.locator('.notice').getByText(/^Was Long ride, /)).toBeVisible();
   await page.locator('.notice').getByRole('button', { name: 'Undo' }).click();
-  await page.getByRole('button', { name: 'Skip' }).click();
+  await open(page, 'Skip');
+  await page.getByRole('button', { name: /^Just skip it/ }).click();
   await expect(page.locator('.notice').getByText('Skipped')).toBeVisible();
   await message(page, 'Skipped');
   await page.goto('/#/plan');
@@ -242,6 +243,77 @@ test('logs a swim, moves a ride, eases it, leaves it out, and undoes that', asyn
   await seconds(page, 0.1);
   await page.getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByRole('button', { name: /Along the lake/ })).toHaveCount(0);
+});
+
+test('offers another day for a ride that falls out, or a shorter one', async ({ app: page }) => {
+  await page.goto('/#/plan');
+  await page.getByRole('button', { name: 'Raise my FTP' }).click();
+  await next(page);
+  // Wednesday has an hour too, in case Tuesday or Thursday doesn't work out.
+  const wednesday = page.getByRole('slider', { name: 'Wednesday' });
+  await wednesday.focus();
+  await wednesday.press('Home');
+  await wednesday.press('PageUp');
+  await expect(wednesday).toHaveAttribute('aria-valuetext', '1 hours');
+  await next(page);
+  await next(page);
+  await seconds(page, 0.5);
+  await page.getByRole('button', { name: 'Start', exact: true }).first().click();
+  await expect(page.locator('.days')).toBeVisible();
+  await page.clock.pauseAt(new Date('2026-12-29T18:00:00')); // the first Tuesday, with the ramp test
+  await page.goto('/#/');
+  const lap = page.getByRole('region', { name: 'Next ride' });
+  await expect(lap).toContainText('FTP ramp test');
+  await open(page, 'Not today');
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', { name: 'Instead of FTP ramp test' })).toBeVisible();
+  const day = sheet.locator('.way').first();
+  await expect(day).toHaveText(/^(Tomorrow|\w+day)\d:\d\d of \d:\d\d hload \d+ of \d+$/);
+  await day.click();
+  await expect(page.locator('.toast')).toContainText(/^Moved to \w+ \d+ \w+/);
+  await expect(lap.getByText('Best now')).toBeVisible();
+  await expect(lap).not.toContainText('FTP ramp test');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(lap).toContainText('FTP ramp test');
+
+  // A day later the test is missing, and there is time for it.
+  await page.clock.pauseAt(new Date('2026-12-30T17:00:00'));
+  await page.goto('/#/history');
+  await page.goto('/#/plan');
+  await expect(row(page, 'FTP ramp test')).toContainText('Missed');
+  await row(page, 'FTP ramp test').click();
+  await open(page, 'Make up for it');
+  await expect(sheet.getByRole('heading', { name: 'Make up for FTP ramp test' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /^Leave it/ })).toBeVisible();
+  await sheet.getByRole('button', { name: /^Today/ }).click();
+  await message(page, 'Moved to Wed 30 Dec');
+  await page.goto('/#/');
+  await expect(lap.getByText('Today')).toBeVisible();
+  await expect(lap).toContainText('FTP ramp test');
+
+  // Thursday has intervals. Thirty minutes of them are better than none.
+  await page.clock.pauseAt(new Date('2026-12-31T18:00:00'));
+  await page.goto('/#/history');
+  await page.goto('/#/');
+  await expect(lap.getByText('Today')).toBeVisible();
+  const planned = (await lap.locator('.next-meta').textContent())!;
+  await page.getByRole('button', { name: '30 minutes' }).click();
+  await expect(lap.locator('.next-meta')).toContainText('30 min');
+  await page.getByRole('button', { name: '30 minutes' }).click();
+  await expect(lap.locator('.next-meta')).toHaveText(planned);
+  await page.getByRole('button', { name: '30 minutes' }).click();
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal());
+  await seconds(page, 29 * 60);
+  await endAndSave(page);
+  await page.goto('/#/plan');
+  const done = page.locator('.days > li[data-today] .plan-row').filter({ has: page.getByRole('img', { name: 'Done' }) });
+  await expect(done).toContainText('29 min');
+  await done.click();
+  // The plan has what was ridden, and still knows what it was.
+  await expect(page.getByText(/^29 min of 30 min/)).toBeVisible();
 });
 
 test('plans the rest anew after a long break', async ({ app: page }) => {

@@ -82,14 +82,32 @@ function strengthSlots(gym: Strength): Slot[] {
 }
 
 /** A second training on the same day needs some room between the two. */
-const perDay = (minutes: number) => (minutes < 25 ? 0 : minutes < 75 ? 1 : 2);
+export const perDay = (minutes: number) => (minutes < 25 ? 0 : minutes < 75 ? 1 : 2);
 
 /** What it costs to leave a training out, by its place in the roster. Strength is the rider's own, so it always stays. */
 const MISSING = [60, 40, 24, 22, 15, 11, 8, 6, 5, 4];
 
 /** What a training costs the day after a leg day, and two days after. The legs are sore for up to two days, less so in riders who are used to it. */
-const dayAfterLegs = (s: Slot) => (s.sport === 'swim' ? 0 : s.kind === 'hard' ? 6 : s.kind === 'long' ? (s.sport === 'run' ? 3.5 : 2.5) : s.sport === 'run' ? 0.4 : 0);
-const twoDaysAfterLegs = (s: Slot) => (s.sport === 'swim' ? 0 : s.kind === 'hard' ? 0.7 : s.kind === 'long' ? 0.2 : 0);
+export const dayAfterLegs = (s: Kind) => (s.sport === 'swim' ? 0 : s.kind === 'hard' ? 6 : s.kind === 'long' ? (s.sport === 'run' ? 3.5 : 2.5) : s.sport === 'run' ? 0.4 : 0);
+export const twoDaysAfterLegs = (s: Kind) => (s.sport === 'swim' ? 0 : s.kind === 'hard' ? 0.7 : s.kind === 'long' ? 0.2 : 0);
+
+type Kind = Pick<Slot, 'sport' | 'kind'>;
+
+/** What it costs to have `y` on the day after `x`: two hard days in a row, or no fresh legs for the long one. */
+export function nextDay(x: Kind, y: Kind): number {
+  const same = x.sport === y.sport;
+  let sum = 0;
+  if (x.kind === 'hard' && y.kind === 'hard') sum += same ? 5 : 2.6;
+  else if (x.kind === 'long' && y.kind === 'hard') sum += same ? 3.2 : 1.8;
+  else if (x.kind === 'hard' && y.kind === 'long') sum += same ? 3 : 1.5;
+  else if (x.kind === 'long' && y.kind === 'long') sum += 1.6;
+  if (x.sport === 'run' && y.sport === 'run') sum += 1.1;
+  if (x.sport === 'swim' && y.sport === 'swim') sum += 0.6;
+  return sum;
+}
+
+/** What a leg day costs together with a training on the same day. A hard ride and a leg day on one day leave the days after for resting. */
+export const withLegs = (s: Kind) => (s.kind === 'long' ? 5 : s.kind === 'hard' ? 0.2 : 0.3);
 
 // Used again and again, because the search prices thousands of weeks.
 const week: Slot[][] = Array.from({ length: 7 }, () => []);
@@ -137,8 +155,7 @@ function cost(slots: Slot[], at: number[], days: number[], sameDay: boolean, lim
     if (g) {
       if (today.length && !sameDay) return Infinity;
       if (g.kind === 'legs') {
-        // A hard ride and a leg day on one day leave the days after for resting.
-        for (const s of today) sum += s.kind === 'long' ? 5 : s.kind === 'hard' ? 0.2 : 0.3;
+        for (const s of today) sum += withLegs(s);
         for (const s of next) sum += dayAfterLegs(s);
         for (const s of week[(d + 2) % 7]!) sum += twoDaysAfterLegs(s);
         if (gym[(d + 1) % 7]?.kind === 'legs') sum += 10;
@@ -170,15 +187,7 @@ function cost(slots: Slot[], at: number[], days: number[], sameDay: boolean, lim
       if (x.role === 'long-ride') sum += (1 - Math.min(days[d]!, x.want) / Math.min(longest, x.want)) * 40 - (d === 5 ? 0.4 : d === 6 ? 0.3 : 0);
       if (x.role === 'long-run') sum -= d === 6 ? 0.3 : d === 5 ? 0.2 : 0;
       if (x.kind === 'hard') sum -= d === 1 ? 0.15 : d === 3 ? 0.1 : 0;
-      for (const y of next) {
-        const same = x.sport === y.sport;
-        if (x.kind === 'hard' && y.kind === 'hard') sum += same ? 5 : 2.6;
-        else if (x.kind === 'long' && y.kind === 'hard') sum += same ? 3.2 : 1.8;
-        else if (x.kind === 'hard' && y.kind === 'long') sum += same ? 3 : 1.5;
-        else if (x.kind === 'long' && y.kind === 'long') sum += 1.6;
-        if (x.sport === 'run' && y.sport === 'run') sum += 1.1;
-        if (x.sport === 'swim' && y.sport === 'swim') sum += 0.6;
-      }
+      for (const y of next) sum += nextDay(x, y);
     }
   }
   // Everybody gets at least one day off, and tired legs need it most. Training the arms doesn't spoil it, though a day without anything is better still.

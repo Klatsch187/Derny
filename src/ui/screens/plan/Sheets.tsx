@@ -1,6 +1,8 @@
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { addDays, weekStart } from '../../../lib/metrics/form';
-import { findSession, logActivity, moveSession, sessionsOn } from '../../../lib/plan/live';
+import type { Change, Instead } from '../../../lib/plan/instead';
+import { findSession, insteadOf, logActivity, moveSession, sessionsOn, skipSession, statusOf, take, weekOf } from '../../../lib/plan/live';
+import { hm, spell } from '../../../lib/span';
 import { todayKey } from '../../../lib/today';
 import { musclesOf, STRENGTH_NAME } from '../../../lib/plan/strength';
 import type { Activity, Muscles, Session, Sport } from '../../../lib/plan/types';
@@ -8,8 +10,9 @@ import { plan } from '../../../lib/store/state';
 import { EffortPicker } from '../../components/Effort';
 import { NumberField } from '../../components/NumbersSheet';
 import { SPORT_NAME } from '../../components/SessionRow';
+import { Name } from '../../components/Name';
 import { Sheet } from '../../components/Sheet';
-import { day } from '../../format';
+import { count, day, weekday } from '../../format';
 import { toast } from '../../toast';
 
 const SPORTS: Sport[] = ['bike', 'run', 'swim', 'strength'];
@@ -138,3 +141,78 @@ export function MoveSheet({ session: s, onClose }: { session: Session; onClose()
     </Sheet>
   );
 }
+
+/** Another day, other changes in the same week, or less of it: what there is instead of a training that falls out. */
+export function SkipSheet({ session: s, onClose }: { session: Session; onClose(): void }) {
+  const today = todayKey();
+  const missed = statusOf(s, today) === 'missed';
+  const { options, planned, without } = useMemo(() => ({ options: insteadOf(s), ...weekOf(s) }), [s.id]);
+  const name = (d: string) => (d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : d < addDays(today, 7) ? weekday(d) : day(d));
+  const title = (o: Instead) => (o.kind === 'move' ? name(o.changes[0]!.after!.date) : o.kind === 'week' ? 'Change the week' : o.kind === 'spread' ? 'Spread it' : `Only ${spell(o.changes[0]!.after!.minutes)}`);
+  const said = (o: Instead) => (o.kind === 'move' ? `Moved to ${day(o.changes[0]!.after!.date)}` : o.kind === 'short' ? `Cut to ${spell(o.changes[0]!.after!.minutes)}` : count(o.changes.length, 'change') + ' made');
+  const choose = (o: Instead) => {
+    onClose();
+    void take(o).then((undo) => toast(said(o), { label: 'Undo', run: () => void undo() }));
+  };
+  const skip = () => {
+    onClose();
+    if (!missed) void skipSession(s.id, true).then(() => toast('Skipped', { label: 'Undo', run: () => void skipSession(s.id, false) }));
+  };
+  const week = (o: { minutes: number; load: number }) => (
+    <span class="row-numbers">
+      <span>
+        {hm(o.minutes)} of {hm(planned.minutes)} h
+      </span>
+      <span>
+        load {o.load} of {planned.load}
+      </span>
+    </span>
+  );
+  return (
+    <Sheet title={missed ? `Make up for ${s.name}` : `Instead of ${s.name}`} onClose={onClose}>
+      {options.length > 0 && (
+        <ul class="ways">
+          {options.map((o) => (
+            <li key={o.kind}>
+              <button class="way" onClick={() => choose(o)}>
+                <b>{title(o)}</b>
+                {/* The same training on another day needs no more words than the day. */}
+                {(o.kind !== 'move' || o.changes[0]!.after!.minutes !== s.minutes) && (
+                  <span class="way-days">
+                    {[...o.changes].sort(byDay).map((c) => (
+                      <Changed key={(c.after ?? c.before!).id} c={c} />
+                    ))}
+                  </span>
+                )}
+                {s.sport !== 'strength' && week(o)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button class="way way-skip" onClick={skip}>
+        <b>{missed ? 'Leave it' : 'Just skip it'}</b>
+        {s.sport !== 'strength' && week(without)}
+        {!options.length && <span class="soft">Nothing else fits this week. One workout less hardly matters.</span>}
+      </button>
+    </Sheet>
+  );
+}
+
+const byDay = (x: Change, y: Change) => ((x.after ?? x.before!).date < (y.after ?? y.before!).date ? -1 : 1);
+
+/** One line of a changed week: the day, the training, and what is different about it. */
+function Changed({ c: { before, after } }: { c: Change }) {
+  const s = after ?? before!;
+  const was = before && after && [before.date !== after.date && shortDay(before.date), before.minutes !== after.minutes && spell(before.minutes)].filter(Boolean).join(' ');
+  return (
+    <span class="way-day" data-out={after ? undefined : ''}>
+      <b>{shortDay(s.date)}</b>
+      <span>
+        <Name>{s.name}</Name>
+      </span>
+      <span class="soft">{after ? `${before ? '' : 'new, '}${spell(after.minutes)}${was ? `, was ${was}` : ''}` : 'out'}</span>
+    </span>
+  );
+}
+const shortDay = (d: string) => day(d).split(' ')[0]!;

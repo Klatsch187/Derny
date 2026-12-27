@@ -1,5 +1,6 @@
 import { computed, signal } from '@preact/signals';
 import { dayKey, formCurve } from '../metrics/form';
+import { NOW, nowWorkout } from '../plan/now';
 import type { Activity, Plan, Session } from '../plan/types';
 import type { Ride, RideData } from '../ride/types';
 import { todayKey } from '../today';
@@ -49,6 +50,7 @@ export function findWorkout(id: string): Workout | null {
     const s = plan.value?.sessions.find((x) => PLANNED + x.id === id && x.text);
     return s ? plannedWorkout(s) : null;
   }
+  if (id.startsWith(NOW)) return nowWorkout(id);
   return myWorkouts.value.find((w) => w.id === id) ?? LIBRARY.find((w) => w.id === id) ?? null;
 }
 export const findRide = (id: string) => rides.value.find((r) => r.id === id) ?? null;

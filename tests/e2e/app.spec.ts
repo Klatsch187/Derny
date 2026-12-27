@@ -4,8 +4,9 @@ import { FakeGitHub } from '../fake-github';
 import { connect, endAndSave, expect, seconds, test, writeWorkout } from './helpers';
 
 /** A quick ride, so there is something to look at. */
-async function rideFor(page: Page, s: number) {
-  await page.goto('/#/');
+async function rideFor(page: Page, s: number, workout?: string) {
+  await page.goto(workout ? '/#/workouts' : '/#/');
+  if (workout) await page.getByRole('link', { name: workout }).click();
   await page.getByRole('button', { name: 'Ride this' }).click();
   if (await page.getByRole('button', { name: 'Start', exact: true }).isDisabled()) await connect(page, 'KICKR');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -121,7 +122,7 @@ test('commits rides to a private repository, and refuses a public one', async ({
     return route.fulfill({ status: r.status, headers: cors, contentType: 'application/json', body: await r.text() });
   });
   await writeWorkout(page, 'Logged', '5m 60%');
-  await rideFor(page, 40);
+  await rideFor(page, 40, 'Logged');
 
   await page.goto('/#/settings');
   await page.getByLabel('Repository').fill('https://github.com/me/log');
@@ -157,6 +158,48 @@ test('saves everything to a file and restores it', async ({ app: page, browser }
   await other.locator('.row').click();
   await expect(other.getByRole('button', { name: '.fit' })).toBeVisible();
   await other.close();
+});
+
+test('suggests a ride for the minutes there are', async ({ app: page }) => {
+  await page.goto('/#/');
+  const lap = page.getByRole('region', { name: 'Next ride' });
+  const time = page.getByRole('group', { name: 'Minutes you have' });
+  await expect(lap.getByText('Best now')).toBeVisible();
+  await expect(lap).toContainText('FTP ramp test');
+  await expect(page.getByText('Your FTP is a guess')).toBeVisible();
+  await time.getByRole('button', { name: '20 minutes', exact: true }).click();
+  await expect(lap).toContainText('Tempo 2 x 5');
+  await expect(lap.locator('.next-meta')).toContainText('20 min');
+  await expect(page.getByText('A good first ride')).toBeVisible();
+
+  // The arrows lead to all the others and back.
+  await page.getByRole('button', { name: 'Next workout' }).click();
+  await expect(lap).toContainText('Easy spin');
+  await expect(lap.getByText('Best now')).toHaveCount(0);
+  await expect(time.locator('[aria-pressed=true]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Previous workout' }).click();
+  await expect(lap.getByText('Best now')).toBeVisible();
+  for (let i = 0; i < 14; i++) await page.getByRole('button', { name: 'Next workout' }).click();
+  await expect(lap.getByText('Best now')).toBeVisible();
+
+  // It has a page of its own, and can be ridden from there.
+  await lap.getByRole('link').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tempo 2 x 5' })).toBeVisible();
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal());
+  await seconds(page, 19 * 60);
+  await endAndSave(page);
+  await expect(page.getByRole('button', { name: 'Ride again' })).toBeVisible();
+
+  // Late in the evening it is an easy one, and the time is still the one that was chosen.
+  await page.clock.pauseAt(new Date('2026-12-26T21:50:00'));
+  await page.goto('/#/');
+  await page.reload();
+  await expect(time.locator('[aria-pressed=true]')).toHaveText('20');
+  await expect(lap).toContainText('Endurance');
+  await expect(page.getByText('Late: easy is better for your sleep')).toBeVisible();
 });
 
 test('points Android phones to the app until told not to', async ({ app: page }) => {

@@ -19,7 +19,8 @@ import type { Content, Plan, PlanInput, Session } from './types';
  * twice, a ride that has moved the FTP moves the ladder by less.
  */
 
-export type Outcome = 'failed' | 'hard' | 'right' | 'easy' | 'missed';
+/** `less`: the rider took something easier or shorter in its place. */
+export type Outcome = 'failed' | 'hard' | 'right' | 'easy' | 'missed' | 'less';
 
 /** How a finished training went. */
 export interface Went {
@@ -74,6 +75,12 @@ export function withContent(s: Session, c: Content): Session {
   return { ...rest, ...c };
 }
 
+/** What a training says about its ladder. An easier or a shorter one in its place has left the rung out. */
+function told(s: Session, went: (s: Session) => Went | null): Went | null {
+  const w = went(s);
+  return w && !s.rung ? (s.full?.rung ? { outcome: 'less', shift: -1 } : null) : w;
+}
+
 /** The highest rung that makes sense. Above it the time of the day sets the limit anyway. */
 const TOP = 12;
 
@@ -91,11 +98,11 @@ export function adapted(p: Plan, today: string, went: (s: Session) => Went | nul
   const moved = new Map<string, number>();
   let changed = false;
   const sessions = p.sessions.map((s) => {
-    const rung = rungOf(s.base ?? s);
+    const rung = rungOf(s.base ?? s.full ?? s);
     if (!rung) return s;
     const [family, level] = rung;
-    // What was done before the last adjustment is part of the plan already, and an easier version says nothing.
-    const w = s.rung && s.date >= p.from ? went(s) : null;
+    // What was done before the last adjustment is part of the plan already.
+    const w = s.date >= p.from ? told(s, went) : null;
     if (w) {
       moved.set(family, (moved.get(family) ?? 0) + w.shift);
       return s;
@@ -124,8 +131,8 @@ export function reasonFor(p: Plan, s: Session, went: (s: Session) => Went | null
   const [first, now] = [s.base && rungOf(s.base), rungOf(s)];
   if (!s.base || !first || !now || first[1] === now[1]) return null;
   const up = now[1] > first[1];
-  for (const x of p.sessions.filter((x) => x.date <= s.date && x.date >= p.from && x.rung?.startsWith(`${now[0]}:`)).reverse()) {
-    const w = went(x);
+  for (const x of p.sessions.filter((x) => x.date <= s.date && x.date >= p.from && (x.rung ?? x.full?.rung)?.startsWith(`${now[0]}:`)).reverse()) {
+    const w = told(x, went);
     if (w && (up ? w.shift > 0 : w.shift < 0)) return { up, was: s.base.name, after: x, outcome: w.outcome };
   }
   return null;
