@@ -69,12 +69,17 @@ export interface Around {
 /** What a training is worth in its week, on the scale of the prices for days that don't go together. */
 const worth = (s: Session) => ({ long: 9, hard: s.role === 'bike-hard-2' ? 6 : 8, legs: 6, test: 5, easy: s.sport === 'swim' ? 3 : 2.5, upper: 1.5, race: 99 })[kindOf(s)];
 
-/** Every change is one more thing to keep in mind. */
-const CHANGE = 0.9;
+/** Every change is one more thing to keep in mind, a little more or less on the same day hardly one. */
+const CHANGE = 0.8;
+const LENGTH = 0.4;
 /** The week after has its own trainings. */
 const NEXT_WEEK = 2.5;
-/** What a change may cost at most, as a share of what the training is worth. */
-const WORTHWHILE = 0.7;
+/** What a change may cost at most, as a share of what the training is worth. Above that, leaving it out is as good. */
+const WORTHWHILE = 0.92;
+/** The same for something that nobody has asked for. It has to go well with the days around. */
+const GOOD = 0.7;
+/** What the run right after a long ride is worth. */
+const BRICK = 1;
 
 /** A ramp test has only a few hard minutes, so the day after it is less of a problem than after intervals. */
 const SHORT_TEST = 0.4;
@@ -156,11 +161,20 @@ function around(p: Plan, s: Session, a: Around) {
 /** Whether a training that was left out goes together with the days around, if it is done today. */
 export function goodToday(p: Plan, s: Session, a: Around): boolean {
   const { others, cost } = around(p, s, a);
-  return cost([...others, moved(s, a.today)]) - cost(others) + CHANGE < worth(s) * WORTHWHILE;
+  return cost([...others, moved(s, a.today)]) - cost(others) + CHANGE < worth(s) * GOOD;
 }
+
+const isBrick = (x: Pick<Session, 'role'>) => x.role === 'brick';
+
+/** The run right after a long ride, which goes where the ride goes. */
+export const brickOf = (s: Session, list: Session[]) => (s.sport === 'bike' && s.role.startsWith('long') ? list.find((x) => isBrick(x) && x.date === s.date) : undefined);
+
+const bother = (changes: Change[]) => changes.reduce((n, { before, after }) => n + (before && isBrick(before) ? 0 : before && before.date === after?.date ? LENGTH : CHANGE), 0);
 
 /** The ways out for a training that falls out, the best first. Empty if there is nothing better than leaving it out. */
 export function instead(p: Plan, s: Session, a: Around): Instead[] {
+  // A run off the bike makes no sense without the ride.
+  if (isBrick(s)) return [];
   const { input } = p;
   const gym = strengthOf(input);
   const goal = goalOf(input);
@@ -176,16 +190,18 @@ export function instead(p: Plan, s: Session, a: Around): Instead[] {
   const base = cost(others);
 
   const time = (d: string) => input.days[weekday(d)]!;
-  /** Minutes a day has left next to these, and whether one more training has a place there. */
-  const left = (d: string, list: Session[]) => {
-    const there = [...past[at.get(d)!]!, ...list.filter((x) => x.date === d).map(item)].filter((x) => x.sport !== 'strength');
-    return there.length + 1 > perDay(time(d)) ? 0 : time(d) - there.reduce((n, x) => n + x.minutes, 0);
-  };
+  const there = (d: string, list: Session[]) => [...past[at.get(d)!]!, ...list.filter((x) => x.date === d).map(item)].filter((x) => x.sport !== 'strength');
+  /** Minutes a day has left next to these, */
+  const room = (d: string, list: Session[]) => time(d) - there(d, list).reduce((n, x) => n + x.minutes, 0);
+  /** and what of it one more training can have. */
+  const left = (d: string, list: Session[]) => (there(d, list).length + 1 > perDay(time(d)) ? 0 : room(d, list));
   /** The training on another day, cut to the time there is, or null if there is none. */
   const on = (x: Session, d: string, list: Session[]): Session | null => {
     const strength = list.some((y) => y.date === d && y.sport === 'strength');
     if (x.sport === 'strength') return strength || (!gym.sameDay && list.some((y) => y.date === d)) ? null : moved(x, d);
     if (strength && !gym.sameDay) return null;
+    // Some plans have two rides on one day, but never two hard ones.
+    if (demanding(item(x)) && [...past[at.get(d)!]!, ...list.filter((y) => y.date === d).map(item)].some((y) => y.sport === x.sport && demanding(y))) return null;
     const free = left(d, list);
     if (free >= x.minutes - 5) return moved(x, d);
     if (free < Math.max(25, x.role.startsWith('long') ? x.minutes * 0.5 : 0)) return null;
@@ -207,11 +223,25 @@ export function instead(p: Plan, s: Session, a: Around): Instead[] {
     changes: Change[];
     list: Session[];
     lost: number;
+    /** By how much some of the changes would make the week better anyway. */
+    anyway: number;
   }
-  /** Making the rest of the week better than it was is no reason to change it now. */
+  /** Making the rest of the week better than it was is no reason to change it now, and doesn't make up for anything. */
   const total = (t: Try) => {
+    const sum = cost(t.list);
     const rest = cost(t.list.filter((x) => x.id !== s.id));
-    return cost(t.list) - rest + Math.max(0, rest - base) + t.lost + CHANGE * t.changes.length;
+    return Math.max(sum - rest + Math.max(0, rest - base), sum - base + t.anyway) + t.lost + bother(t.changes);
+  };
+  const alones = new Map<string, number>();
+  /** By how much the week gets better if only this one is changed. */
+  const better = (u: Session, y: Session | null) => {
+    const key = `${u.id} ${y?.date} ${y?.minutes}`;
+    const known = alones.get(key);
+    if (known !== undefined) return known;
+    const rest = others.filter((x) => x !== u);
+    const value = Math.max(0, base - cost(y ? [...rest, y] : rest));
+    alones.set(key, value);
+    return value;
   };
   const offer = (kind: Instead['kind'], changes: Change[], sum: number): Instead => {
     const to = new Map(changes.flatMap(({ before, after }) => (before ? [[before.id, after ?? { ...before, skipped: true, instead: true }]] : [])));
@@ -220,13 +250,28 @@ export function instead(p: Plan, s: Session, a: Around): Instead[] {
     return { kind, changes, sessions, minutes: list.reduce((n, x) => n + x.minutes, 0), load: list.reduce((n, x) => n + x.load, 0), cost: sum };
   };
   const out: Instead[] = [];
-  const add = (o: Instead) => void (o.cost < worth(s) * WORTHWHILE && out.push(o));
-
-  const put = (t: Try, d: string): Try[] => {
-    const x = on(s, d, t.list);
-    return x ? [{ changes: [{ before: s, after: x }, ...t.changes], list: [...t.list, x], lost: t.lost + lost(s, x) + late(d) }] : [];
+  const planned = weekWith(p, s, a).load;
+  const add = (o: Instead) => {
+    if (o.cost < worth(s) * WORTHWHILE && o.load <= planned + 2) out.push(o);
   };
-  const loose = others.filter((x) => !['race', 'test'].includes(kindOf(x)) && !(x.sport === 'strength' && gym.fixed) && x.date >= week && x.date <= end);
+
+  const brick = brickOf(s, others);
+  const put = (t: Try, d: string): Try[] => {
+    const rest = t.list.filter((x) => x !== brick);
+    const x = on(s, d, rest);
+    if (!x) return [];
+    const list = [...rest, x];
+    const run = brick && room(d, list) >= brick.minutes - 5 && !list.some((y) => y.date === d && y.sport === 'run') ? moved(brick, d) : null;
+    return [
+      {
+        changes: [{ before: s, after: x }, ...(brick ? [{ before: brick, after: run }] : []), ...t.changes],
+        list: run ? [...list, run] : list,
+        lost: t.lost + lost(s, x) + (brick && !run ? BRICK : 0) + late(d),
+        anyway: t.anyway,
+      },
+    ];
+  };
+  const loose = others.filter((x) => !['race', 'test'].includes(kindOf(x)) && !isBrick(x) && !brickOf(x, others) && !(x.sport === 'strength' && gym.fixed) && x.date >= week && x.date <= end);
   /** Everything that one more training could do to help: go to another day, or make way for something more important. */
   const further = (t: Try): Try[] =>
     loose
@@ -235,16 +280,17 @@ export function instead(p: Plan, s: Session, a: Around): Instead[] {
         const list = t.list.filter((x) => x !== u);
         const more = days.flatMap((d): Try[] => {
           const y = d === u.date ? null : on(u, d, list);
-          return y ? [{ changes: [...t.changes, { before: u, after: y }], list: [...list, y], lost: t.lost + lost(u, y) + late(d) }] : [];
+          return y ? [{ changes: [...t.changes, { before: u, after: y }], list: [...list, y], lost: t.lost + lost(u, y) + late(d), anyway: t.anyway + better(u, y) }] : [];
         });
-        return worth(u) < worth(s) - 2 ? [...more, { changes: [...t.changes, { before: u, after: null }], list, lost: t.lost + worth(u) }] : more;
+        return worth(u) < worth(s) - 2 ? [...more, { changes: [...t.changes, { before: u, after: null }], list, lost: t.lost + worth(u), anyway: t.anyway + better(u, null) }] : more;
       });
   const ranked = (list: Try[]) => list.map((t) => ({ t, sum: total(t) })).sort((x, y) => x.sum - y.sum);
 
   // Another day.
-  const start: Try = { changes: [], list: others, lost: 0 };
+  const start: Try = { changes: [], list: others, lost: 0, anyway: 0 };
   const alone = ranked(days.flatMap((d) => put(start, d)))[0];
   if (alone) add(offer('move', alone.t.changes, alone.sum));
+  const elsewhere = out.length > 0;
 
   // Another day, and something else makes room for it. Only if every one of the changes helps.
   const pairs = ranked(further(start).flatMap((t) => days.flatMap((d) => put(t, d))));
@@ -257,27 +303,37 @@ export function instead(p: Plan, s: Session, a: Around): Instead[] {
   const spread = (): Instead | null => {
     if (s.sport === 'strength' || s.test) return null;
     const changes: Change[] = [];
-    let list = others;
-    let missing = s.minutes;
-    let kept = 0;
+    let list = others.filter((x) => x !== brick);
+    // The minutes of an easy spin are worth less than those of other rides.
+    let missing = Math.min(s.minutes, s.load / 0.65);
+    let gone = 0;
+    let easy: Session | undefined;
     if (hard) {
-      // The intensity goes into a short one of its own.
+      // The intensity goes into a short one of its own, on a day with room for it or in the place of an easy one.
       const c = fitted(s, 30, p);
       if (!c) return null;
-      const tries = days.flatMap((d) => (left(d, others) >= 25 && !(others.some((x) => x.date === d && x.sport === 'strength') && !gym.sameDay) ? [changed(moved(s, d), c)] : []));
-      const x = tries.reduce<Session | null>((m, y) => (!m || cost([...others, y]) < cost([...others, m]) ? y : m), null);
-      if (!x) return null;
-      changes.push({ before: s, after: x });
-      list = [...others, x];
-      missing -= x.minutes;
-      kept = 1 - lost(s, x) / worth(s);
+      const tries = days.flatMap((d): { x: Session; easy?: Session; list: Session[] }[] => {
+        if (!gym.sameDay && others.some((x) => x.date === d && x.sport === 'strength')) return [];
+        const x = changed(moved(s, d), c);
+        if (left(d, others) >= 25) return [{ x, list: [...others, x] }];
+        const y = loose.find((z) => z.date === d && z.sport === s.sport && kindOf(z) === 'easy');
+        const rest = others.filter((z) => z !== y);
+        return y && left(d, rest) >= 25 ? [{ x, easy: y, list: [...rest, x] }] : [];
+      });
+      const sum = (t: (typeof tries)[number]) => cost(t.list) + (t.easy ? worth(t.easy) + CHANGE : 0);
+      const [first] = tries.sort((x, y) => sum(x) - sum(y));
+      if (!first) return null;
+      ({ easy, list } = first);
+      changes.push({ before: s, after: first.x }, ...(easy ? [{ before: easy, after: null }] : []));
+      missing += (easy?.minutes ?? 0) - first.x.minutes;
+      gone = lost(s, first.x) + late(first.x.date);
     }
-    const more = others.filter((x) => x.sport === s.sport && ['easy', 'long'].includes(kindOf(x)) && x.date <= end && x.date !== s.date && x.date >= first);
+    const more = list.filter((x) => x.sport === s.sport && ['easy', 'long'].includes(kindOf(x)) && !isBrick(x) && x.id !== s.id && x.date <= end && x.date !== s.date && x.date >= first);
+    const before = missing;
     for (const x of more) {
-      const room = time(x.date) - [...past[at.get(x.date)!]!, ...list.filter((y) => y.date === x.date).map(item)].filter((y) => y.sport !== 'strength').reduce((n, y) => n + y.minutes, 0);
       // Runs grow slowly.
       const most = s.sport === 'run' ? Math.max(5, five(x.minutes * 0.1)) : Math.min(30, five(x.minutes * 0.4));
-      const extra = five(Math.min(missing, room, most) - 2);
+      const extra = five(Math.min(missing, room(x.date, list), most) - 2);
       if (extra < (s.sport === 'run' ? 5 : 10)) continue;
       const c = fitted(x, x.minutes + extra, p);
       if (!c || c.minutes <= x.minutes + 4) continue;
@@ -286,40 +342,44 @@ export function instead(p: Plan, s: Session, a: Around): Instead[] {
       list = list.map((z) => (z === x ? y : z));
       missing -= c.minutes - x.minutes;
     }
-    if (!hard && missing >= 20) {
-      const make = (d: string): Session | null => {
-        const free = left(d, list);
-        if (free < 25 || list.some((x) => x.date === d && x.sport !== 'strength') || (list.some((x) => x.date === d) && !gym.sameDay)) return null;
-        const m = five(Math.min(free, Math.max(25, missing), s.sport === 'run' ? 30 : 60));
-        const walk = p.weeks.findLast((w) => w.start <= d)?.walk ?? null;
-        const c: Content = s.sport === 'bike' ? easyRide(m, 0, p.style) : s.sport === 'run' ? easyRun(input, m, walk, false) : swim(input, m, 'technique', 1, goal);
-        return { id: a.id(), date: d, sport: s.sport, role: s.sport === 'bike' ? 'bike-easy-3' : s.sport === 'run' ? 'run-easy-2' : 'swim-3', ...c };
-      };
+    const make = (d: string): Session | null => {
+      const free = left(d, list);
+      if (free < 25 || list.some((x) => x.date === d && x.sport !== 'strength') || (list.some((x) => x.date === d) && !gym.sameDay)) return null;
+      const m = five(Math.min(free, Math.max(25, missing), s.sport === 'run' ? 30 : 60));
+      const walk = p.weeks.findLast((w) => w.start <= d)?.walk ?? null;
+      const c: Content = s.sport === 'bike' ? easyRide(m, 0, p.style) : s.sport === 'run' ? easyRun(input, m, walk, false) : swim(input, m, 'technique', 1, goal);
+      return { id: a.id(), date: d, sport: s.sport, role: s.sport === 'bike' ? 'bike-easy-3' : s.sport === 'run' ? 'run-easy-2' : 'swim-3', ...c };
+    };
+    // A new one is only needed if this one has no place on another day.
+    for (let n = 0; n < 2 && !hard && !elsewhere && missing >= 20; n++) {
       const x = days.filter((d) => d <= end).map(make).reduce<Session | null>((m, y) => (y && (!m || cost([...list, y]) < cost([...list, m])) ? y : m), null);
-      if (x) {
-        changes.push({ before: null, after: x });
-        list = [...list, x];
-        missing -= x.minutes;
-      }
+      if (!x) break;
+      changes.push({ before: null, after: x });
+      list = [...list, x];
+      missing -= x.minutes;
     }
-    if (!hard) changes.push({ before: s, after: null });
-    if (changes.length < 2) return null;
+    const back = before - Math.max(0, missing);
+    if (easy) gone += worth(easy) * (1 - 0.85 * Math.min(1, back / easy.minutes));
     // Many short ones are not quite one long one.
-    const back = Math.max(0, 1 - Math.max(0, missing) / s.minutes);
-    const gone = hard ? 1 - Math.min(1, kept + 0.1 * back) : 1 - back * (kindOf(s) === 'long' ? 0.6 : 0.85);
-    return offer('spread', changes, cost(list) - base + worth(s) * gone + CHANGE * (changes.length - (hard ? 0 : 1)));
+    if (!hard) gone = worth(s) * (1 - (back / s.minutes) * (kindOf(s) === 'long' ? 0.6 : 0.85));
+    // What it takes to leave out the one that falls out doesn't count, because that is what the rider wants anyway.
+    const sum = cost(list) - base + gone + bother(changes);
+    if (!hard) return changes.length ? offer('spread', [...changes, { before: s, after: null }, ...(brick ? [{ before: brick, after: null }] : [])], sum) : null;
+    return offer(changes.length > 1 ? 'spread' : 'move', changes, sum);
   };
   const more = spread();
-  // With nothing to extend, a new one on another day is the same as moving the old one there.
-  if (more && !(alone && more.changes.every((c) => !c.before || !c.after))) add(more);
+  // Thirty minutes of it on another day are no use if there is one with time for more than that.
+  if (more && !(hard && elsewhere && (more.kind === 'move' || more.changes[0]!.after!.date === alone!.t.changes[0]!.after!.date))) add(more);
 
   // The same day, but less of it.
   if (s.date >= a.today && s.sport !== 'strength') {
-    const m = s.role.startsWith('long') ? Math.max(45, five(s.minutes * 0.4)) : 30;
-    const c = s.minutes >= m * 1.25 ? fitted(s, m, p) : null;
+    const long = s.role.startsWith('long');
+    const m = !long ? 30 : s.sport === 'run' ? Math.max(30, five(s.minutes * 0.5)) : s.minutes < 75 ? 30 : Math.max(45, five(s.minutes * 0.4));
+    const c = s.minutes >= m * 1.4 ? fitted(s, m, p) : null;
     if (c) {
-      const x = changed(s, c);
-      add(offer('short', [{ before: s, after: x }], cost([...others, x]) - base - Math.max(0, cost([...others, s]) - base) + lost(s, x) + CHANGE));
+      const changes = [{ before: s, after: changed(s, c) }];
+      const x = changes[0]!.after;
+      add(offer('short', changes, cost([...others, x]) - base - Math.max(0, cost([...others, s]) - base) + lost(s, x) + bother(changes)));
     }
   }
 
@@ -330,6 +390,8 @@ export function instead(p: Plan, s: Session, a: Around): Instead[] {
 /** Minutes and load of a week as planned, for comparison: what is done or still to come, and the one that falls out. */
 export function weekWith(p: Plan, s: Session, a: Pick<Around, 'today' | 'open'>, without = false): { minutes: number; load: number } {
   const week = weekStart(s.date < a.today ? a.today : s.date);
-  const list = p.sessions.filter((x) => x.date >= week && x.date < addDays(week, 7) && x.sport !== 'race' && x.sport !== 'strength' && (x.id === s.id ? !without : !x.skipped && (x.date >= a.today || !a.open(x))));
+  const there = p.sessions.filter((x) => x.date >= week && x.date < addDays(week, 7) && x.sport !== 'race' && x.sport !== 'strength' && (x.id === s.id || (!x.skipped && (x.date >= a.today || !a.open(x)))));
+  const brick = brickOf(s, there);
+  const list = without ? there.filter((x) => x.id !== s.id && x !== brick) : there;
   return { minutes: list.reduce((n, x) => n + x.minutes, 0), load: list.reduce((n, x) => n + x.load, 0) };
 }

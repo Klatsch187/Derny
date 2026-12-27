@@ -177,7 +177,7 @@ export function SkipSheet({ session: s, onClose }: { session: Session; onClose()
               <button class="way" onClick={() => choose(o)}>
                 <b>{title(o)}</b>
                 {/* The same training on another day needs no more words than the day. */}
-                {(o.kind !== 'move' || o.changes[0]!.after!.minutes !== s.minutes) && (
+                {(o.changes.length > 1 || o.changes[0]!.after!.minutes !== s.minutes) && (
                   <span class="way-days">
                     {[...o.changes].sort(byDay).map((c) => (
                       <Changed key={(c.after ?? c.before!).id} c={c} />
@@ -209,9 +209,11 @@ function Changed({ c: { before, after } }: { c: Change }) {
     <span class="way-day" data-out={after ? undefined : ''}>
       <b>{shortDay(s.date)}</b>
       <span>
-        <Name>{s.name}</Name>
+        <span>
+          <Name>{s.name}</Name>
+        </span>
+        <span class="soft">{after ? `${before ? '' : 'new, '}${spell(after.minutes)}${was ? `, was ${was}` : ''}` : 'out'}</span>
       </span>
-      <span class="soft">{after ? `${before ? '' : 'new, '}${spell(after.minutes)}${was ? `, was ${was}` : ''}` : 'out'}</span>
     </span>
   );
 }

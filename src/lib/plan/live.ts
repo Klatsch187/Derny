@@ -14,7 +14,7 @@ import { described, rungFrom } from './bike';
 import { daysBetween } from './build';
 import { eased } from './ease';
 import { fitted } from './fit';
-import { demanding as tough, goodToday, instead, kindOf, weekWith, type Around, type Instead, type Item } from './instead';
+import { brickOf, demanding as tough, goodToday, instead, kindOf, weekWith, type Around, type Instead, type Item } from './instead';
 import { loadFrom, nextWalk } from './land';
 import { best, type Moment, type Training } from './moment';
 import { isIntervals, make, madeOf, nowId, nowWorkout } from './now';
@@ -108,11 +108,16 @@ export const moveSession = (id: string, date: string) =>
     return { ...rest, date, ...(was === date ? {} : { was }) };
   });
 
+/** Leaves out a training, or puts it back. The run right after a long ride goes with the ride. */
 export async function skipSession(id: string, skipped: boolean) {
-  await change(id, (s) => {
-    const { skipped: _, instead: __, ...rest } = s;
-    return skipped ? { ...rest, skipped } : rest;
-  });
+  const s = findSession(id);
+  const brick = s && brickOf(s, plan.value!.sessions.filter((x) => (skipped ? !x.skipped && !resultOf(x) : x.instead)));
+  const put = (x: Session): Session => {
+    const { skipped: _, instead: __, ...rest } = x;
+    return skipped ? { ...rest, skipped, ...(x.id === id ? {} : { instead: true }) } : rest;
+  };
+  await change(id, put);
+  if (brick) await change(brick.id, put);
   await adaptPlan();
 }
 

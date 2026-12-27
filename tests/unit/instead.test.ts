@@ -89,6 +89,31 @@ describe('A training that falls out', () => {
     expect(out).toMatchObject({ skipped: true, instead: true });
   });
 
+  it('gives the time of a long ride to others and a new one, if there is no other day for it', () => {
+    const p = planFor({ ...rider, goal: 'ironman', date: '2027-07-04', days: [60, 90, 60, 90, 0, 300, 150], hours: 5, longRun: 45, swim: 800, running: 'yes', strength: { legs: 1, other: 0, minutes: 60, sameDay: true } }, 'steady', '2026-12-28');
+    const long = p.sessions.find((s) => s.role === 'long-ride' && s.date === '2027-03-06')!;
+    const way = instead(p, long, on(p, '2027-03-01')).find((o) => o.kind === 'spread')!;
+    expect(way.changes.map((c) => (c.after ? `${c.before ? '' : 'new '}${say(c.after)}` : `out ${c.before!.name}`))).toEqual(['new 03-03 Endurance 60', 'out Long ride']);
+    expect(way.minutes).toBe(weekWith(p, long, on(p, '2027-03-01'), true).minutes + 60);
+    // On the day itself it is too late for that.
+    expect(instead(p, long, on(p, long.date)).map((o) => o.kind)).toEqual(['short']);
+  });
+
+  it('takes the run off the bike along', () => {
+    const input: PlanInput = { ...rider, goal: 'olympic', date: '2027-05-23', days: [60, 90, 60, 90, 45, 180, 180], hours: 5, longRun: 45, swim: 800, running: 'yes' };
+    const p = planFor(input, 'steady', '2026-12-28');
+    const brick = p.sessions.find((s) => s.role === 'brick' && p.sessions.some((x) => x.role === 'long-ride' && x.date === s.date))!;
+    const long = p.sessions.find((s) => s.role === 'long-ride' && s.date === brick.date)!;
+    // On its own it goes nowhere.
+    expect(instead(p, brick, on(p, brick.date))).toEqual([]);
+    // Without the long run on Sunday there is time for both.
+    const free = { ...p, sessions: p.sessions.filter((s) => s.date !== addDays(brick.date, 1)) };
+    const [first] = instead(free, long, on(free, long.date));
+    expect(first).toMatchObject({ kind: 'move', changes: [{ before: long, after: { date: addDays(long.date, 1) } }, { before: brick, after: { date: addDays(long.date, 1) } }] });
+    const spread = instead(p, long, on(p, addDays(long.date, -5))).find((o) => o.kind === 'spread')!;
+    expect(spread.changes.slice(-2)).toEqual([{ before: long, after: null }, { before: brick, after: null }]);
+  });
+
   it('says so when nothing is better than leaving it out', () => {
     const last = week.at(-1)!;
     expect(kindOf(last)).toBe('easy');
@@ -136,7 +161,7 @@ describe('A training that falls out', () => {
       const mine = all.filter((x) => kinds.includes(kindOf(x.s)) && x.today === x.s.date);
       return mine.filter((x) => x.list.length).length / mine.length;
     };
-    expect(share(['hard', 'long'])).toBeGreaterThan(0.65);
+    expect(share(['hard', 'long'])).toBeGreaterThan(0.85);
     expect(all.some((x) => x.list.some((o) => o.changes.some((c) => !c.before)))).toBe(true);
     expect(all.some((x) => !x.list.length)).toBe(true);
   });
@@ -154,7 +179,11 @@ describe('A training that falls out', () => {
         const mine = o.changes.find((x) => x.before?.id === s.id);
         w.unless(!!mine, name('it is still there'));
         w.unless(o.kind === 'short' ? mine!.after!.date === s.date && mine!.after!.minutes < s.minutes : mine!.after?.date !== s.date, name(`${o.kind} on the same day`));
-        w.unless(o.changes.length <= 6 && (o.kind !== 'move' || o.changes.length === 1) && (o.kind !== 'week' || [2, 3].includes(o.changes.length)), name(`${o.changes.length} changes in ${o.kind}`));
+        // The run off the bike goes with its ride and isn't a change of its own.
+        const n = o.changes.filter((x) => x.before?.role !== 'brick').length;
+        w.unless(n <= 6 && (o.kind !== 'move' || n === 1) && (o.kind !== 'week' || [2, 3].includes(n)), name(`${n} changes in ${o.kind}`));
+        w.unless(!o.changes.some((x) => x.before?.role === 'brick') || (s.role === 'long-ride' && o.kind !== 'short'), name('a run off the bike moves on its own'));
+        for (const x of o.sessions) if (x.role === 'brick' && !x.skipped && x.date >= today && x.date >= start && x.date <= addDays(start, 9)) w.unless(o.sessions.some((y) => y.sport === 'bike' && !y.skipped && y.date === x.date), name(`${o.kind} leaves the run off the bike alone on ${x.date}`));
         w.unless(new Set(o.sessions.map((x) => x.id)).size === o.sessions.length, name('an id twice'));
         w.unless(o.sessions.every((x, i) => !i || o.sessions[i - 1]!.date <= x.date), name('not sorted'));
         w.unless(o.load <= planned.load * 1.05 + 5, name(`more load than planned: ${o.load} of ${planned.load}`));

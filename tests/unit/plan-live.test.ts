@@ -294,6 +294,19 @@ describe('A plan in use', () => {
       expect(planned.load - without.load).toBe(s.load);
     });
 
+    it('leaves out the run off the bike with its ride, and puts both back', async () => {
+      const input: PlanInput = { ...rider, goal: 'olympic', date: '2027-05-23', days: [60, 90, 60, 90, 45, 180, 120] };
+      await startPlan(input, option(input, 'steady', '2026-12-26'));
+      const brick = find((s) => s.role === 'brick' && state.plan.value!.sessions.some((x) => x.role === 'long-ride' && x.date === s.date));
+      const ride = find((s) => s.role === 'long-ride' && s.date === brick.date);
+      const before = state.plan.value!.sessions;
+      await skipSession(ride.id, true);
+      expect(findSession(ride.id)).toEqual({ ...ride, skipped: true });
+      expect(findSession(brick.id)).toEqual({ ...brick, skipped: true, instead: true });
+      await skipSession(ride.id, false);
+      expect(state.plan.value!.sessions).toEqual(before);
+    });
+
     it('doesn’t count as missed what was left out for something else', async () => {
       const list = state.plan.value!.sessions.filter((s) => s.date < '2027-01-08');
       await state.putPlan({ ...state.plan.value!, sessions: state.plan.value!.sessions.map((s) => (list.includes(s) ? { ...s, skipped: true } : s)) });

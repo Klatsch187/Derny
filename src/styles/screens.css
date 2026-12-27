@@ -1178,18 +1178,24 @@ tbody tr {
 }
 .way-day {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-columns: 38px minmax(0, 1fr);
   gap: 8px;
   align-items: baseline;
 }
 .way-day > b {
   font-weight: 600;
 }
-.way-day > .soft {
-  font-size: 15px;
-  text-align: right;
+.way-day > span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 10px;
+  align-items: baseline;
 }
-.way-day[data-out] > :nth-child(2) {
+.way-day .soft {
+  font-size: 15px;
+}
+.way-day[data-out] > span > :first-child {
   text-decoration: line-through;
   color: var(--chalk-3);
 }
