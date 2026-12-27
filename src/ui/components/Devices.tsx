@@ -9,10 +9,10 @@ import { IconHeart, IconTrainer } from '../icons';
 
 const WORDS = {
   off: 'Not connected',
-  choosing: 'Pick it in the list',
+  choosing: 'Pick it',
   connecting: 'Connecting',
   on: 'Connected',
-  reconnecting: 'Lost it, reconnecting',
+  reconnecting: 'Reconnecting',
 } as const;
 
 function Row({ icon, title, device, live, wake, off = WORDS.off, help, connect }: { icon: ComponentChildren; title: string; device: Device; live: string | null; wake: string; off?: string; help?: string | null; connect(): void }) {
@@ -56,11 +56,11 @@ function Row({ icon, title, device, live, wake, off = WORDS.off, help, connect }
 
 /** What to do when a strap or watch is missing in the list, or a watch is connected but sends nothing. */
 function heartHelp(s: HeartStrap): string | null {
-  const close = 'close the COROS app on this phone completely: Settings > Apps > COROS > Force stop.';
-  if (s.silent.value && s.watch.value) return `Hold the back button on the watch and open “Broadcast HR”.${isAndroid() ? ` If it already is, ${close}` : ''}`;
+  const close = 'force stop the COROS app (Settings > Apps)';
+  if (s.silent.value && s.watch.value) return `On the watch: hold the back button, open “Broadcast HR”.${isAndroid() ? ` Already open? Then ${close}.` : ''}`;
   // The list of the Android app has its own help.
   if (!s.gaveUp.value || host.app) return null;
-  return `Not in the list? A strap only wakes up on your skin. A COROS watch only talks to one device at a time, so ${isAndroid() ? close : 'switch off Bluetooth on your phone.'}`;
+  return `Not in the list? Wear the strap. For a COROS watch, ${isAndroid() ? close : 'switch off Bluetooth on your phone'}.`;
 }
 
 const isAndroid = () => /Android/.test(navigator.userAgent);
@@ -77,18 +77,18 @@ export function Devices({ only }: { only?: 'strap' }) {
   const support = bluetoothSupport();
   const r = reading.value;
   const s = strap.value;
-  const passedOn = heartRate.value && only !== 'strap' ? `${heartRate.value} bpm, passed on by the trainer` : null;
+  const passedOn = heartRate.value && only !== 'strap' ? `${heartRate.value} bpm, from the trainer` : null;
   if (support !== 'ok' && !usingDemo.value) {
     return (
       <div class="devices">
         <p>
           {support === 'insecure'
-            ? 'Bluetooth only works on a secure page. Open Derny over https, or on localhost.'
+            ? 'Bluetooth needs https.'
             : isApple()
-              ? "Browsers on iPhone and iPad can't use Bluetooth. Open Derny in the free Bluefy app instead, or in Chrome on a computer."
+              ? 'No Bluetooth in this browser. Use the free Bluefy app, or Chrome on a computer.'
               : isLinux()
-                ? 'Chrome on Linux keeps Bluetooth switched off. Open chrome://flags/#enable-experimental-web-platform-features, enable it and restart Chrome.'
-                : "This browser can't use Bluetooth. Open Derny in Chrome on Android, or in Chrome or Edge on Windows or a Mac."}
+                ? 'Chrome on Linux needs chrome://flags/#enable-experimental-web-platform-features.'
+                : 'No Bluetooth in this browser. Use Chrome or Edge.'}
         </p>
       </div>
     );
@@ -99,7 +99,7 @@ export function Devices({ only }: { only?: 'strap' }) {
         <Row
           icon={<IconTrainer />}
           title="KICKR"
-          wake="Looking for it. Turn the pedals."
+          wake="Searching. Turn the pedals."
           device={trainer.value}
           live={r ? `${r.power ?? 0} W${r.cadence ? `, ${Math.round(r.cadence)} rpm` : ''}` : null}
           connect={() => void connectTrainer()}
@@ -108,11 +108,11 @@ export function Devices({ only }: { only?: 'strap' }) {
       <Row
         icon={<IconHeart />}
         title="Heart rate"
-        wake={s.watch.value ? 'Looking for it. Open “Broadcast HR”.' : 'Looking for it. Put it on.'}
+        wake={s.watch.value ? 'Searching. Open “Broadcast HR”.' : 'Searching. Put it on.'}
         {...(only ? {} : { off: 'Strap or watch' })}
         help={heartHelp(s)}
         device={s}
-        live={s.bpm.value ? `${s.bpm.value} bpm${s.battery.value !== null ? `, battery ${s.battery.value}%` : ''}` : (passedOn ?? (s.silent.value ? 'No heartbeat yet' : null))}
+        live={s.bpm.value ? `${s.bpm.value} bpm${s.battery.value !== null ? `, battery ${s.battery.value}%` : ''}` : (passedOn ?? (s.silent.value ? 'No heartbeat' : null))}
         connect={() => void connectStrap()}
       />
     </div>

@@ -1,6 +1,5 @@
 import { computed, effect, signal, untracked } from '@preact/signals';
 import { host } from '../host';
-import { kcalFromKj, trainingLoad } from '../metrics/power';
 import { kvDelete, kvGet, kvSet } from '../store/db';
 import { demo, heartRate, strap, trainer, trainerReady, usingDemo } from '../store/devices';
 import { takeIn } from '../plan/live';
@@ -35,17 +34,7 @@ export interface Draft {
   savedAt: number;
 }
 
-export interface Totals {
-  power: number;
-  np: number;
-  kj: number;
-  kcal: number;
-  load: number;
-  heart: number | null;
-}
-
 const BINS = 480;
-const EMPTY: Totals = { power: 0, np: 0, kj: 0, kcal: 0, load: 0, heart: null };
 
 /** The cadence the rider is comfortable with: their own word for it, or what their rides say. */
 export const ownCadence = () => profile.value.cadence ?? usualCadence(realRides.value) ?? TYPICAL;
@@ -70,7 +59,6 @@ export class RideSession {
     return e.erg.value && e.target.value !== null ? (this.aims[e.index.value] ?? this.after) : null;
   });
   readonly pace = signal<Pace>('right');
-  readonly totals = signal<Totals>(EMPTY);
   /** Goes up every recorded second; charts depend on it. */
   readonly seconds = signal(0);
   readonly message = computed(() => {
@@ -91,7 +79,6 @@ export class RideSession {
   private rr: number[] = [];
   private rrCount: number[] = [];
   private rrPending: number[] = [];
-  private acc = { sum: 0, window: [] as number[], windowSum: 0, fourth: 0, fourthN: 0, heart: 0, heartN: 0 };
   private binSum = new Float64Array(BINS);
   private binN = new Uint32Array(BINS);
   private lastBin = -1;
@@ -126,8 +113,7 @@ export class RideSession {
       this.engine.restore(draft.engine, Math.max(0, Date.now() - draft.savedAt));
       this.rr = draft.rr;
       this.rrCount = draft.rrCount;
-      draft.engine.streams.power.forEach((p, i) => this.accumulate(p ?? 0, draft.engine.streams.heart[i] ?? null));
-      this.publishTotals();
+      this.seconds.value = draft.engine.streams.power.length;
     }
     this.wire();
   }
@@ -179,7 +165,7 @@ export class RideSession {
                 cues.say(e.segment.note ? `${spokenStep(e.segment.duration, engine.target.peek())}. ${e.segment.note}` : spokenStep(e.segment.duration, engine.target.peek()));
               } else {
                 cues.done();
-                cues.say('Workout complete. Keep spinning, or finish when you are ready.');
+                cues.say('Workout complete.');
               }
             }
             previousTarget = now;
@@ -236,34 +222,6 @@ export class RideSession {
     host.riding({ title: this.workout.name, text: now, devices: !this.simulated });
   }
 
-  private accumulate(watts: number, bpm: number | null) {
-    const a = this.acc;
-    a.sum += watts;
-    a.window.push(watts);
-    a.windowSum += watts;
-    if (a.window.length > 30) a.windowSum -= a.window.shift()!;
-    if (a.window.length === 30) (a.fourth += (a.windowSum / 30) ** 4), a.fourthN++;
-    if (bpm) (a.heart += bpm), a.heartN++;
-  }
-
-  private publishTotals() {
-    const n = this.engine.streams.power.length;
-    if (!n) return;
-    const a = this.acc;
-    const power = a.sum / n;
-    const np = a.fourthN ? (a.fourth / a.fourthN) ** 0.25 : power;
-    const kj = a.sum / 1000;
-    this.totals.value = {
-      power: Math.round(power),
-      np: Math.round(np),
-      kj: Math.round(kj),
-      kcal: Math.round(kcalFromKj(kj)),
-      load: Math.round(trainingLoad(n, np, this.ftp)),
-      heart: a.heartN ? Math.round(a.heart / a.heartN) : null,
-    };
-    this.seconds.value = n;
-  }
-
   /** Average power by place in the workout, for drawing the ride onto the lap. */
   trail(): { u: number; watts: number }[] {
     const out: { u: number; watts: number }[] = [];
@@ -286,14 +244,13 @@ export class RideSession {
   private onSecond() {
     if (usingDemo.peek()) this.demoUsed = true;
     this.place(this.engine.streams.power.at(-1) ?? 0);
-    const { power, heart, cadence } = this.engine.streams;
-    this.accumulate(power.at(-1) ?? 0, heart.at(-1) ?? null);
+    const { power, cadence } = this.engine.streams;
     const step = this.engine.segment.peek();
     this.pace.value = this.pacer.second(cadence.at(-1) ?? null, step && step.duration < TOO_SHORT ? null : this.aim.peek());
     const beats = this.rrPending.splice(0).map(Math.round);
     this.rr.push(...beats);
     this.rrCount.push(beats.length);
-    this.publishTotals();
+    this.seconds.value = power.length;
     if (power.length % 10 === 0) void this.saveDraft();
   }
 

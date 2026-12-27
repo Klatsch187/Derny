@@ -67,7 +67,7 @@ export class BleTrainer extends BleLink implements Trainer {
     this.control = queue;
     const granted = await queue.send(command.requestControl());
     if (granted === 'denied' || granted === 'refused') {
-      throw new Error('Another app is controlling the trainer. Close Zwift or the Wahoo app and try again.');
+      throw new Error('Another app controls the trainer. Close Zwift or the Wahoo app.');
     }
     await queue.send(command.start());
     if (this.demand) void this.push(this.demand);
@@ -119,7 +119,7 @@ export class BleTrainer extends BleLink implements Trainer {
       if ((await queue.send(command.requestControl())) === 'ok') outcome = await queue.send(bytes, 'load');
     }
     if (outcome === 'ok') this.problem.value = null;
-    else if (outcome === 'denied') this.problem.value = 'Another app is controlling the trainer. Close Zwift or the Wahoo app.';
+    else if (outcome === 'denied') this.problem.value = 'Another app controls the trainer. Close Zwift or the Wahoo app.';
     else if (outcome === 'timeout' || outcome === 'error') this.sentAt = performance.now() - REPEAT_MS + RETRY_MS;
   }
 

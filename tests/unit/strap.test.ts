@@ -58,7 +58,7 @@ describe('Heart rate', () => {
   });
 
   it('explains when a device has no heart rate to offer', async () => {
-    for (const [name, text] of [['COROS POD 2', 'doesn’t measure your heart rate'], ['COROS APEX 4', 'Open “Broadcast HR” on it']] as const) {
+    for (const [name, text] of [['COROS POD 2', 'No heart rate from this device'], ['COROS APEX 4', 'Open “Broadcast HR” on the watch']] as const) {
       const sensor = new Sensor(name);
       sensor.measures = false;
       vi.stubGlobal('navigator', { bluetooth: { requestDevice: async () => sensor } });

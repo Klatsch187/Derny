@@ -21,5 +21,5 @@ export function eased(s: Session, input: PlanInput, style: StyleId, walk: number
   };
   const p = part();
   if (!p || (p.minutes >= s.minutes && p.effort >= s.effort)) return null;
-  return { ...p, why: long ? 'Shorter than planned and easy all the way. It still counts.' : 'Easy today, so that the next hard one goes well.' };
+  return { ...p, why: long ? 'Shorter and easy' : 'Easy today' };
 }

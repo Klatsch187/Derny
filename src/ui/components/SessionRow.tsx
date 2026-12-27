@@ -8,6 +8,7 @@ import { hours } from '../format';
 import { IconCheck, SportMark } from '../icons';
 import { href } from '../router';
 import { toast } from '../toast';
+import { Name } from './Name';
 import { MiniPlan } from './Velodrome';
 
 /** A small lap for any training: rides show their steps, the others a sign for their sport. */
@@ -26,8 +27,13 @@ export function MiniSession({ s, width = 92, height = 54 }: { s: Drawn; width?: 
 
 export const SPORT_NAME: Record<Sport, string> = { bike: 'Ride', run: 'Run', swim: 'Swim', strength: 'Strength', race: 'Event' };
 
-/** "1 h, load 60", without the load for what has none. */
-export const amount = (minutes: number, load: number, done = false) => `${hours(minutes * 60)}${done ? ' done' : ''}${load ? `, load ${load}` : ''}`;
+/** Time and load, without the load for what has none. */
+export const Amount = ({ minutes, load }: { minutes: number; load: number }) => (
+  <>
+    <span>{hours(minutes * 60)}</span>
+    {load > 0 && <span>load {load}</span>}
+  </>
+);
 
 export function SessionRow({ s, today }: { s: Session; today: string }) {
   const status = statusOf(s, today);
@@ -36,9 +42,12 @@ export function SessionRow({ s, today }: { s: Session; today: string }) {
     <a class="row plan-row" href={href(`/plan/${s.id}`)} data-status={status}>
       <MiniSession s={s} />
       <span class="row-text">
-        <b>{s.name}</b>
-        <span class="soft">
-          {s.sport === 'race' ? 'The day it is all about' : r ? amount(r.minutes, r.load, true) : status === 'missed' ? 'Missed' : status === 'skipped' ? 'Left out' : `${amount(s.minutes, s.load)}${s.base ? ', adjusted' : ''}`}
+        <b>
+          <Name>{s.name}</Name>
+        </b>
+        <span class="row-numbers">
+          {s.sport === 'race' ? 'Race day' : r ? <Amount minutes={r.minutes} load={r.load} /> : status === 'missed' ? 'Missed' : status === 'skipped' ? 'Skipped' : <Amount minutes={s.minutes} load={s.load} />}
+          {status === 'open' && s.base && <span>adjusted</span>}
         </span>
       </span>
       {status === 'done' && (

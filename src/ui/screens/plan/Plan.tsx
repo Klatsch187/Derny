@@ -5,11 +5,11 @@ import { tiredness } from '../../../lib/fitness/tired';
 import { addDays, dayKey, weekStart } from '../../../lib/metrics/form';
 import { daysBetween } from '../../../lib/plan/build';
 import { calendarFile } from '../../../lib/plan/calendar';
-import { goalOf, isTriathlon } from '../../../lib/plan/goals';
+import { goalOf } from '../../../lib/plan/goals';
 import { behind, easeSession, easier, endPlan, extraLegs, findSession, quiet, restoreSession, resultOf, sessionsIn, sessionsOn, statusOf } from '../../../lib/plan/live';
 import { todayKey } from '../../../lib/today';
 import { seasonWeeks } from '../../../lib/plan/shape';
-import { anyStrength, strengthOf } from '../../../lib/plan/strength';
+import { hm } from '../../../lib/span';
 import type { Phase, Plan } from '../../../lib/plan/types';
 import { activities, body, plan, putPlan, realRides } from '../../../lib/store/state';
 import { saveFile } from '../../../lib/files/save';
@@ -17,7 +17,7 @@ import { FromStrava } from '../../components/FromStrava';
 import { SeasonLap } from '../../components/Season';
 import { SessionRow } from '../../components/SessionRow';
 import { Sheet } from '../../components/Sheet';
-import { count, date, day, hours, weekday } from '../../format';
+import { count, date, day, weekday } from '../../format';
 import { useKeys, useSize } from '../../hooks';
 import { IconLeft, IconRight } from '../../icons';
 import { go, href } from '../../router';
@@ -36,15 +36,6 @@ export function trainedIn(week: string): number {
 }
 
 const PHASE: Record<Phase, string> = { base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper' };
-
-function about(phase: Phase, rest: boolean, event: boolean, last: boolean): string {
-  if (last && !event) return 'An easy last week with a test at the end, to see what it brought.';
-  if (rest) return 'Lighter on purpose: this is when your body takes in the training.';
-  if (phase === 'base') return 'Mostly easy, to build the endurance everything else stands on.';
-  if (phase === 'build') return 'Harder sessions move in and lift the power you can hold.';
-  if (phase === 'peak') return event ? 'The biggest weeks, with the effort of the day in the long sessions.' : 'The hardest weeks of the plan.';
-  return last ? 'Short and a little sharp. All that is left to do is arrive rested.' : 'Less volume, same sharpness: you lose fatigue, not fitness.';
-}
 
 export function PlanHome() {
   const p = plan.value;
@@ -102,17 +93,18 @@ function Running({ p }: { p: Plan }) {
             </button>
             <div>
               <h2>{weekTitle(week.start, now)}</h2>
-              <p class="soft small">
-                {PHASE[week.phase]}, week {picked + 1} of {n}
+              <p class="row-numbers">
+                <span>
+                  {PHASE[week.phase]} {picked + 1}/{n}
+                </span>
+                {week.rest && <span>light</span>}
+                <Volume p={p} week={week.start} today={today} />
               </p>
             </div>
             <button class="icon-btn" onClick={() => move(1)} disabled={picked === n - 1} aria-label="Week after">
               <IconRight />
             </button>
           </div>
-          <p class="plan-about">
-            {about(week.phase, week.rest, goal.event, picked === n - 1)} <Volume p={p} week={week.start} today={today} />
-          </p>
           <Days p={p} week={week.start} today={today} />
         </section>
       </div>
@@ -120,7 +112,7 @@ function Running({ p }: { p: Plan }) {
       <div class="plan-foot">
         <div class="actions">
           <button class="btn" onClick={() => setSheet('log')}>
-            Log something else
+            Log
           </button>
           <button
             class="btn btn-line"
@@ -129,18 +121,17 @@ function Running({ p }: { p: Plan }) {
               go('/plan/setup/time');
             }}
           >
-            Adjust the plan
+            Adjust
           </button>
           <button class="btn btn-line" onClick={() => saveFile('derny-plan.ics', calendarFile(p, today), 'text/calendar')}>
-            Save as calendar file
+            Calendar
           </button>
           <button class="btn btn-line" onClick={() => setSheet('end')}>
-            End the plan
+            End
           </button>
         </div>
         <p class="small soft">
-          The lap is your season: one block per week, as high as its hours, with the hard minutes in their colour. The white line is what you did{isTriathlon(goal) ? ', all sports together' : ''}. {anyStrength(strengthOf(p.input)) && 'Strength training is not part of it. '}
-          <a href={href('/plan/about')}>How Derny plans</a>
+          <a href={href('/plan/about')}>How it works</a>
         </p>
       </div>
       {sheet === 'log' && <LogSheet onClose={() => setSheet(null)} />}
@@ -157,30 +148,25 @@ const togo = (today: string, end: string, event: boolean) => {
   return `${text} ${event ? 'to go' : 'left'}`;
 };
 
-const weekTitle = (start: string, now: string) => (start === now ? 'This week' : start === addDays(now, 7) ? 'Next week' : start === addDays(now, -7) ? 'Last week' : `${date(start)} to ${date(addDays(start, 6))}`);
+const weekTitle = (start: string, now: string) => (start === now ? 'This week' : start === addDays(now, 7) ? 'Next week' : start === addDays(now, -7) ? 'Last week' : `${date(start)}–${date(addDays(start, 6))}`);
 
+/** Hours done and planned in a week. Strength training is counted on its own, by its ticks. */
 function Volume({ p, week, today }: { p: Plan; week: string; today: string }) {
-  const all = sessionsIn(p, week).filter((s) => s.sport !== 'race');
-  const list = all.filter((s) => s.sport !== 'strength');
-  const gym = all.length - list.length;
-  const lifted = all.filter((s) => s.sport === 'strength' && resultOf(s)).length;
-  const minutes = list.reduce((a, s) => a + s.minutes, 0);
-  const did = trainedIn(week);
+  const minutes = sessionsIn(p, week)
+    .filter((s) => s.sport !== 'race' && s.sport !== 'strength')
+    .reduce((a, s) => a + s.minutes, 0);
+  const did = week <= today ? trainedIn(week) : 0;
   if (!minutes && !did) return null;
-  const running = did > 0 && week <= today;
-  return (
-    <>
-      <b class="nowrap">{running ? `${hours(did * 60)} of ${hours(minutes * 60)} done` : `${hours(minutes * 60)} in ${count(list.length, 'session')}`}</b>
-      {gym > 0 && <span class="nowrap">{running || lifted ? `, strength ${lifted} of ${gym}` : `, plus ${gym} for strength`}</span>}.
-    </>
-  );
+  return <span>{did ? `${hm(did)} of ${hm(minutes)} h` : `${hm(minutes)} h`}</span>;
 }
 
+/** The days with something to do, and today in any case. */
 function Days({ p, week, today }: { p: Plan; week: string; today: string }) {
   return (
     <ol class="days">
       {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((d) => {
         const list = sessionsOn(p, d);
+        if (!list.length && d !== today) return null;
         const [name, number] = day(d).split(' ');
         return (
           <li key={d} data-today={d === today ? '' : undefined} data-past={d < today ? '' : undefined}>
@@ -188,7 +174,7 @@ function Days({ p, week, today }: { p: Plan; week: string; today: string }) {
               <b>{name}</b>
               {number}
             </span>
-            <div>{list.length ? list.map((s) => <SessionRow key={s.id} s={s} today={today} />) : <p class="days-off">{d < dayKey(new Date(p.createdAt)) ? 'Before the plan' : 'Day off'}</p>}</div>
+            <div>{list.length ? list.map((s) => <SessionRow key={s.id} s={s} today={today} />) : <p class="days-off">Rest</p>}</div>
           </li>
         );
       })}
@@ -203,7 +189,9 @@ function Notices({ p, over, today }: { p: Plan; over: boolean; today: string }) 
     return (
       <div class="notice">
         <p>
-          {late.missed} of your last {late.of} sessions didn’t happen. That’s life. Derny can plan the rest from where you are now.
+          <b>
+            {late.missed} of {late.of} sessions missed
+          </b>
         </p>
         <div class="actions">
           <button
@@ -213,7 +201,7 @@ function Notices({ p, over, today }: { p: Plan; over: boolean; today: string }) 
               go('/plan/setup/now');
             }}
           >
-            Adjust the plan
+            Plan the rest anew
           </button>
           <button class="link small" onClick={() => void quiet(10)}>
             Not now
@@ -239,7 +227,9 @@ export function TiredToday({ p, today }: { p: Plan; today: string }) {
   return (
     <div class="notice">
       <p>
-        {tired ? state!.text : 'You trained your legs yesterday, so they are likely to be heavy.'} {when} would be {s.name}.
+        <b>{tired ? state!.text : 'Leg training yesterday'}</b>
+        <br />
+        {when}: {s.name}
       </p>
       <button
         class="btn btn-main btn-small"
@@ -254,7 +244,6 @@ export function TiredToday({ p, today }: { p: Plan; today: string }) {
 }
 
 function Over({ p }: { p: Plan }) {
-  const goal = goalOf(p.input);
   const list = p.sessions.filter((s) => s.sport !== 'race' && s.sport !== 'strength');
   const did = list.filter((s) => resultOf(s)).length;
   const total = p.weeks.reduce((a, w) => a + trainedIn(w.start), 0);
@@ -262,7 +251,9 @@ function Over({ p }: { p: Plan }) {
   return (
     <div class="notice">
       <p>
-        <b>{goal.event ? `${planName(p)} is behind you.` : 'You made it through the plan.'}</b> {did} of {list.length} sessions and {hours(total * 60)} of training led there.
+        <b>Plan done</b>
+        <br />
+        {did}/{list.length} sessions, {hm(total)} h
         {race && !resultOf(race) && (
           <>
             {' '}
@@ -271,7 +262,7 @@ function Over({ p }: { p: Plan }) {
         )}
       </p>
       <button class="btn btn-main btn-small" onClick={() => void endPlan().then(() => go('/plan'))}>
-        Plan the next goal
+        Next goal
       </button>
     </div>
   );
@@ -280,7 +271,7 @@ function Over({ p }: { p: Plan }) {
 function EndSheet({ p, onClose }: { p: Plan; onClose(): void }) {
   return (
     <Sheet title="End this plan?" onClose={onClose}>
-      <p class="soft">The sessions ahead disappear. Everything you have done stays in your history.</p>
+      <p class="soft">Your history stays.</p>
       <div class="actions">
         <button
           class="btn btn-main"
@@ -289,7 +280,7 @@ function EndSheet({ p, onClose }: { p: Plan; onClose(): void }) {
             void endPlan().then(() => toast('Plan ended', { label: 'Undo', run: () => void putPlan({ ...p, updatedAt: Date.now() }) }));
           }}
         >
-          End the plan
+          End plan
         </button>
         <button class="btn" onClick={onClose}>
           Keep it

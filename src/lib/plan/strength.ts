@@ -52,16 +52,16 @@ export function legDay(minutes: number, o: { light: 'rest' | 'taper' | null; pea
     load: strengthLoad(m, effort, 'legs'),
     why:
       o.light === 'rest'
-        ? 'A lighter week for your legs too.'
+        ? 'Lighter week'
         : o.light === 'taper'
-          ? 'One light session keeps you strong until the event.'
+          ? 'Keeps you strong'
           : o.peak
-            ? 'This close to the event one leg day a week is enough to stay strong.'
-            : 'It tires the muscles you ride with, so Derny treats it like a hard ride.',
+            ? 'One a week keeps you strong'
+            : 'Counts as a hard day',
     steps: [
-      o.light ? 'Your own exercises for the legs, with the usual weights but only half the sets' : 'Your own exercises for the legs',
-      'End each set two or three repetitions before you can’t go on. Your legs recover sooner that way',
-      ...(o.first ? ['New to it? Start light: after the first two sessions your legs are sorest'] : []),
+      o.light ? 'Your own exercises: usual weights, half the sets' : 'Your own exercises',
+      'Stop each set 2 to 3 reps early',
+      ...(o.first ? ['New to it? Start light'] : []),
     ],
   };
 }
@@ -73,8 +73,8 @@ export const upperBody = (minutes: number): Part => ({
   zone: 1,
   easy: minutes,
   load: 0,
-  why: 'It hardly costs your legs anything, so it has no load and can go on any day.',
-  steps: ['Your own exercises for arms, back, chest and core', 'Squats, lunges or deadlifts in between make it a leg day'],
+  why: 'No load for your legs',
+  steps: ['Your own exercises for arms, back, chest and core', 'With squats, lunges or deadlifts it is a leg day'],
 });
 
 /** Whether the legs were trained on a day, by what was written down. */

@@ -4,28 +4,29 @@ import { encodeCsv } from '../../lib/files/csv';
 import { encodeFit } from '../../lib/files/fit';
 import { saveFile, slug } from '../../lib/files/save';
 import { dayKey } from '../../lib/metrics/form';
+import { hm } from '../../lib/span';
 import { PEAK_DURATIONS } from '../../lib/metrics/power';
 import { HEART_ZONES, POWER_ZONES } from '../../lib/metrics/zones';
 import { rateRide } from '../../lib/plan/live';
 import type { Streams } from '../../lib/ride/engine';
 import { ftpFromTest } from '../../lib/ride/summary';
 import type { Ride, RideData } from '../../lib/ride/types';
-import { deleteRide, findRide, findWorkout, plan, PLANNED, profile, putRide, realRides, rideData, saveProfile, updateRide } from '../../lib/store/state';
+import { deleteRide, findRide, findWorkout, profile, putRide, realRides, rideData, saveProfile, updateRide } from '../../lib/store/state';
 import type { Segment } from '../../lib/workout/types';
 import { RideChart } from '../charts/RideChart';
 import { spanLabel } from '../charts/Trends';
 import { EffortPicker } from '../components/Effort';
+import { Facts, Fold } from '../components/Facts';
 import { Name } from '../components/Name';
 import { SendToStrava, StravaState } from '../components/SendToStrava';
-import { Taught } from '../components/Taught';
+import { asksFor, Taught } from '../components/Taught';
 import { Velodrome } from '../components/Velodrome';
 import { ZoneBars } from '../components/ZoneBars';
-import { clock, longDay, one, time } from '../format';
+import { clock, day, one, time } from '../format';
 import { useSize } from '../hooks';
 import { go, href } from '../router';
 import { toast } from '../toast';
 import { startWorkout } from './Home';
-import { rangeText } from './WorkoutDetail';
 
 /** The laps of a ride in the shape the velodrome draws. */
 function lapSegments(ride: Ride, s: Streams): Segment[] {
@@ -67,7 +68,7 @@ export function RideDetail({ id }: { id: string }) {
       <div class="stack">
         <h1>This ride is gone</h1>
         <p>
-          <a href={href('/history')}>Back to your history</a>
+          <a href={href('/history')}>History</a>
         </p>
       </div>
     );
@@ -96,7 +97,7 @@ export function RideDetail({ id }: { id: string }) {
                 </h1>
                 <p class="next-meta">
                   <span>
-                    {longDay(ride.startedAt)}, {time(ride.startedAt)}
+                    {day(ride.startedAt)}, {time(ride.startedAt)}
                   </span>
                 </p>
               </div>
@@ -106,139 +107,101 @@ export function RideDetail({ id }: { id: string }) {
       </div>
 
       <div class="detail-side">
-        {ride.demo && <p class="notice">This is a demo ride. It isn't counted in your fitness, and it stays on this device.</p>}
+        {ride.demo && <p class="notice">Demo ride, not counted</p>}
+        {ride.test && !ride.demo && <TestResult ride={ride} />}
         <Taught ride={ride} />
-        <dl class="facts">
-          <Fact value={clock(s.seconds)} label="ridden" />
-          <Fact value={s.load} label="load" />
-          <Fact value={s.power} label="W average" />
-          <Fact value={s.np} label="W normalized" />
-          {s.heart && <Fact value={s.heart} label="bpm average" />}
-          {s.maxHeart && <Fact value={s.maxHeart} label="bpm highest" />}
-          <Fact value={s.kcal} label="kcal" />
-          <Fact value={one(s.distance / 1000)} label="km on the flat" />
-        </dl>
-        <Reading ride={ride} />
+        <Facts
+          list={[
+            s.seconds < 3600 ? [clock(s.seconds), 'min'] : [hm(s.seconds / 60), 'h'],
+            [s.load, 'load'],
+            [s.power, 'W'],
+            [s.np, 'W normalized'],
+            [s.heart, 'bpm'],
+            [s.maxHeart, 'bpm max'],
+            [s.cadence, 'rpm'],
+            [s.kcal, 'kcal'],
+            [share(s.onTarget), 'on target'],
+            [share(s.cadenceHeld), 'rpm in range'],
+            [s.drift !== null && `${one(s.drift).replace('-', '−')}%`, 'heart drift'],
+            [s.recovery !== null && `−${s.recovery}`, 'bpm in 1 min'],
+          ]}
+        />
         {STRAVA_CONNECTION && <StravaState id={ride.id} />}
-        {!ride.demo && ride.workoutId?.startsWith(PLANNED) && plan.value && (
-          <p class="soft">
-            Part of your plan. <a href={href('/plan')}>See your week</a>
-          </p>
-        )}
       </div>
-
-      {ride.test && !ride.demo && <TestResult ride={ride} />}
 
       <section class="detail-wide">
         <h2 class="sr">Charts</h2>
-        {data === null ? <p class="soft">The second-by-second data of this ride is not on this device.</p> : streams && <RideChart streams={streams} laps={ride.laps} summary={s} ftp={ride.ftp} />}
+        {data === null ? <p class="soft">Charts are only on the device you rode with.</p> : streams && <RideChart streams={streams} laps={ride.laps} summary={s} ftp={ride.ftp} />}
       </section>
 
       <section>
         <h2>Power zones</h2>
-        <ZoneBars seconds={s.powerZones} label={(z) => POWER_ZONES[z - 1]!.name} range={(z) => rangeText(z, ride.ftp)} />
+        <ZoneBars seconds={s.powerZones} label={(z) => POWER_ZONES[z - 1]!.name} />
       </section>
-      {s.heartZones ? (
+      {s.heartZones && (
         <section>
           <h2>Heart rate zones</h2>
-          <ZoneBars
-            seconds={s.heartZones}
-            label={(z) => HEART_ZONES[z - 1]!.name}
-            range={(z) => {
-              const low = z === 1 ? 0 : Math.round((HEART_ZONES[z - 2]!.upTo / 100) * ride.maxHr) + 1;
-              return z === 5 ? `over ${low - 1} bpm` : z === 1 ? `up to ${Math.round(0.6 * ride.maxHr)} bpm` : `${low} to ${Math.round((HEART_ZONES[z - 1]!.upTo / 100) * ride.maxHr)} bpm`;
-            }}
-          />
-        </section>
-      ) : (
-        <section>
-          <h2>Heart rate zones</h2>
-          <p class="soft">No heart rate on this ride. Connect a strap or a COROS watch before you start and it will show up here.</p>
+          <ZoneBars seconds={s.heartZones} label={(z) => HEART_ZONES[z - 1]!.name} />
         </section>
       )}
 
-      <section class="detail-wide">
-        <h2>Steps</h2>
-        <Laps ride={ride} />
-      </section>
-
       <section>
-        <h2>Best efforts</h2>
-        <Peaks ride={ride} />
-      </section>
-      <section>
-        <h2>How it felt</h2>
+        <h2>Effort</h2>
         <Feel ride={ride} />
+      </section>
+      <section>
+        <Fold title="Steps">
+          <Laps ride={ride} />
+        </Fold>
+        {Object.keys(s.peaks).length > 0 && (
+          <Fold title="Best efforts">
+            <Peaks ride={ride} />
+          </Fold>
+        )}
       </section>
 
       <div class="actions detail-wide">
+        {workout && (
+          <button class="btn" onClick={() => startWorkout(workout)}>
+            Ride again
+          </button>
+        )}
         {data && (
           <>
             {!ride.demo && <SendToStrava ride={ride} data={data} file={file} />}
             <button class="btn btn-line" onClick={() => saveFile(`${file}.fit`, encodeFit(ride, data), 'application/vnd.ant.fit')}>
-              Save .fit for Garmin and others
+              .fit
             </button>
             <button class="btn btn-line" onClick={() => saveFile(`${file}.csv`, encodeCsv(data), 'text/csv')}>
-              Save .csv
+              .csv
             </button>
           </>
         )}
-        {workout && (
-          <button class="btn btn-line" onClick={() => startWorkout(workout)}>
-            Ride it again
-          </button>
-        )}
         <button class="btn btn-line" onClick={() => void remove()}>
-          Delete ride
+          Delete
         </button>
       </div>
     </div>
   );
 }
 
-const Fact = ({ value, label }: { value: string | number; label: string }) => (
-  <div>
-    <dd class="num">{value}</dd>
-    <dt>{label}</dt>
-  </div>
-);
-
-/** What the numbers say, in sentences. Only what this ride can support. */
-function Reading({ ride }: { ride: Ride }) {
-  const s = ride.summary;
-  const lines: string[] = [];
-  if (s.onTarget !== null) lines.push(`The power was on target ${Math.round(s.onTarget * 100)}% of the time${s.cadenceHeld != null ? `, your cadence in its range ${Math.round(s.cadenceHeld * 100)}%` : ''}.`);
-  if (s.drift !== null) {
-    const d = Math.abs(s.drift);
-    lines.push(
-      s.drift > 5
-        ? `Your heart worked ${one(d)}% harder for the same power in the second half. That is a sign of tiring, heat or too little to drink.`
-        : `Power and heart rate stayed within ${one(d)}% of each other from start to finish, which is steady.`,
-    );
-  }
-  if (s.recovery !== null) lines.push(`After an effort your heart rate dropped by up to ${s.recovery} beats within a minute.`);
-  if (!lines.length) return null;
-  return <p>{lines.join(' ')}</p>;
-}
+const share = (x: number | null | undefined) => (x === null || x === undefined ? null : `${Math.round(x * 100)}%`);
 
 function TestResult({ ride }: { ride: Ride }) {
   const r = ftpFromTest(ride.test!, ride.summary);
   const now = profile.value.ftp;
+  if (!r) return <p class="notice">Too short to set your FTP</p>;
   return (
-    <div class="notice detail-wide">
-      {r ? (
-        <>
-          <p>
-            <b>This test puts your FTP at {r.ftp} W</b>, {r.basis}. {r.ftp === now ? 'That is what Derny already uses.' : `Derny uses ${now} W now.`}
-          </p>
-          {r.ftp !== now && (
-            <button class="btn btn-main btn-small" onClick={() => void saveProfile({ ftp: r.ftp, set: true }, { by: 'test', ride: ride.id, from: now }).then(() => toast(`FTP is now ${r.ftp} W`))}>
-              Use {r.ftp} W
-            </button>
-          )}
-        </>
-      ) : (
-        <p>The test was too short to say anything about your FTP. Ride it until you can't hold the power any more.</p>
+    <div class="notice">
+      <p>
+        <b>FTP {r.ftp} W</b>
+        <br />
+        <span class="soft">{r.basis}</span>
+      </p>
+      {r.ftp !== now && (
+        <button class="btn btn-main btn-small" onClick={() => void saveProfile({ ftp: r.ftp, set: true }, { by: 'test', ride: ride.id, from: now }).then(() => toast(`FTP is now ${r.ftp} W`))}>
+          Use {r.ftp} W
+        </button>
       )}
     </div>
   );
@@ -254,7 +217,7 @@ function Laps({ ride }: { ride: Ride }) {
             <th>Step</th>
             <th>Time</th>
             <th>Target</th>
-            <th>Watts</th>
+            <th>W</th>
             {heart && <th>bpm</th>}
             <th>rpm</th>
           </tr>
@@ -286,7 +249,6 @@ function Peaks({ ride }: { ride: Ride }) {
     return out;
   }, [ride.id, realRides.value]);
   const spans = PEAK_DURATIONS.filter((d) => ride.summary.peaks[d]);
-  if (!spans.length) return <p class="soft">This ride was too short for best efforts.</p>;
   return (
     <table class="laps peaks">
       <tbody>
@@ -300,7 +262,7 @@ function Peaks({ ride }: { ride: Ride }) {
                 <b>{w} W</b>
               </td>
               <td>{one(w / ride.weight)} W/kg</td>
-              <td>{record ? 'your best' : ''}</td>
+              <td>{record ? 'record' : ''}</td>
             </tr>
           );
         })}
@@ -313,11 +275,16 @@ function Feel({ ride }: { ride: Ride }) {
   const [note, setNote] = useState(ride.note ?? '');
   return (
     <div class="feel">
-      <EffortPicker value={ride.effort} onPick={(n) => void rateRide(ride.id, ride.effort === n ? undefined : n)} />
-      <label class="field">
-        <span>Notes</span>
-        <textarea class="input" rows={3} value={note} placeholder="Legs, sleep, what to change next time" onInput={(e) => setNote(e.currentTarget.value)} onBlur={() => note !== (ride.note ?? '') && void updateRide(ride.id, { note: note.trim() || undefined }).then(() => toast('Note saved'))} />
-      </label>
+      {!asksFor(ride) && <EffortPicker value={ride.effort} onPick={(n) => void rateRide(ride.id, ride.effort === n ? undefined : n)} />}
+      <textarea
+        class="input"
+        rows={2}
+        value={note}
+        aria-label="Notes"
+        placeholder="Notes"
+        onInput={(e) => setNote(e.currentTarget.value)}
+        onBlur={() => note !== (ride.note ?? '') && void updateRide(ride.id, { note: note.trim() || undefined }).then(() => toast('Note saved'))}
+      />
     </div>
   );
 }

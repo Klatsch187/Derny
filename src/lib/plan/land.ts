@@ -30,16 +30,16 @@ export function thresholdPace(run10k: number): number {
 type Effort = 'easy' | 'steady' | 'threshold' | 'fast';
 const PACE: Record<Effort, [number, number]> = { easy: [1.38, 1.22], steady: [1.17, 1.1], threshold: [1.03, 1], fast: [0.96, 0.92] };
 const FEEL: Record<Effort, string> = {
-  easy: 'easy enough to talk in full sentences',
-  steady: 'steady, you can still say a short sentence',
-  threshold: 'hard but controlled, a few words at most',
-  fast: 'very hard, no talking',
+  easy: 'at talking pace',
+  steady: 'steady, short sentences',
+  threshold: 'hard, a few words',
+  fast: 'very hard, no words',
 };
 
 const how = (i: PlanInput, e: Effort) => {
   if (!i.run10k) return FEEL[e];
   const t = thresholdPace(i.run10k);
-  return `${clock(t * PACE[e][0])} to ${clock(t * PACE[e][1])} per km, ${FEEL[e]}`;
+  return `at ${clock(t * PACE[e][0])} to ${clock(t * PACE[e][1])} /km`;
 };
 
 /** New runners alternate running and walking, with a little more running every week. */
@@ -54,24 +54,24 @@ function runAndWalk(minutes: number, stage: number): Part {
   const [run, walk] = WALKS[stage]!;
   const n = Math.max(1, Math.floor((minutes - 8) / (run + walk)));
   const left = minutes - 5 - n * (run + walk);
-  return part('Run and walk', minutes, 4, 'Walking in between lets your tendons and bones get used to it. They need longer than your lungs.', ['5 min brisk walk', `${n > 1 ? `${n} times ` : ''}${run} min easy run, ${walk} min walk`, `${left} min walk`], 3);
+  return part('Run and walk', minutes, 4, 'Gets your tendons used to it', ['5 min walk', `${n > 1 ? `${n} x ` : ''}${run} min easy run, ${walk} min walk`, `${left} min walk`], 3);
 }
 
 export function easyRun(i: PlanInput, minutes: number, walk: number | null, strides: boolean): Part {
   const m = Math.round(minutes);
   if (walk !== null) return runAndWalk(m, walk);
   const name = strides ? 'Easy run, strides' : 'Easy run';
-  const steps = strides ? [`${m - 8} min ${how(i, 'easy')}`, '6 times 20 s fast and relaxed, 60 s walk or jog'] : [`${m} min ${how(i, 'easy')}`];
-  return part(name, m, 3, strides ? 'Easy running plus a few seconds of good form at speed.' : 'Easy running makes your legs robust. Slower is fine.', steps, 4);
+  const steps = strides ? [`${m - 8} min ${how(i, 'easy')}`, '6 x 20 s fast, 60 s easy'] : [`${m} min ${how(i, 'easy')}`];
+  return part(name, m, 3, strides ? 'Form at speed' : 'Talking pace', steps, 4);
 }
 
 export function longRun(i: PlanInput, minutes: number, walk: number | null, phase: Phase, goal: Goal): Part {
   const m = Math.round(minutes);
   if (walk !== null) return runAndWalk(m, walk);
   const raceBlock = i.running === 'yes' && goal.event && phase === 'peak' && m >= 60 ? Math.round((m * 0.3) / 5) * 5 : 0;
-  const steps = raceBlock ? [`${m - raceBlock - 10} min ${how(i, 'easy')}`, `${raceBlock} min at race effort: ${goal.race.percent < 75 ? 'only a little faster than easy' : how(i, 'steady')}`, '10 min easy'] : [`${m} min ${how(i, 'easy')}`];
-  if (m >= 90) steps.push('Take something to drink and a gel or two along');
-  return part('Long run', m, 4, 'The run that prepares you for the distance. It grows by a tenth at most, because big jumps are what injures runners.', steps, raceBlock ? 5 : 4, raceBlock);
+  const steps = raceBlock ? [`${m - raceBlock - 10} min ${how(i, 'easy')}`, `${raceBlock} min race effort, ${goal.race.percent < 75 ? 'a little faster' : how(i, 'steady')}`, '10 min easy'] : [`${m} min ${how(i, 'easy')}`];
+  if (m >= 90) steps.push('Take a drink and gels');
+  return part('Long run', m, 4, 'Endurance', steps, raceBlock ? 5 : 4, raceBlock);
 }
 
 /** [repetitions, minutes, minutes of easy jogging between them] */
@@ -89,12 +89,12 @@ export function hardRun(i: PlanInput, most: number, level: number, kind: 'thresh
   const m = warm + n * (w + r) + cool;
   const label = { threshold: 'Tempo run', fast: 'Fast intervals', race: 'Race pace run' }[kind];
   const effort = { threshold: 7, fast: 8, race: 6 }[kind];
-  const why = { threshold: 'Raises the pace you can hold for an hour.', fast: 'Short, fast repetitions raise your ceiling.', race: 'Makes the pace of the day feel normal.' }[kind];
-  return part(`${label} ${n} x ${w}`, m, effort, why, [`${warm} min easy, getting quicker`, `${n} times ${w} min ${how(i, kind === 'race' ? 'steady' : kind)}, ${r} min very easy`, `${cool} min easy`], effort - 2, n * w);
+  const why = { threshold: 'Raises your threshold', fast: 'Raises your VO2 max', race: 'Race effort' }[kind];
+  return part(`${label} ${n} x ${w}`, m, effort, why, [`${warm} min easy, building`, `${n} x ${w} min ${how(i, kind === 'race' ? 'steady' : kind)}, ${r} min easy`, `${cool} min easy`], effort - 2, n * w);
 }
 
 export const brickRun = (i: PlanInput, minutes: number): Part =>
-  part('Run off the bike', minutes, 4, 'Straight after the ride, so that your legs learn to change over.', [`${minutes} min ${i.run10k ? how(i, 'easy') : 'easy, with short quick steps'}`, 'Start within ten minutes of getting off the bike']);
+  part('Run off the bike', minutes, 4, 'Bike to run', [`${minutes} min ${i.run10k ? how(i, 'easy') : 'easy, short quick steps'}`, 'Start within 10 min of the ride']);
 
 /* ---------- swimming ---------- */
 
@@ -125,7 +125,7 @@ export function swim(i: PlanInput, minutes: number, kind: 'technique' | 'interva
       `Technique swim ${total}\u00a0m`,
       m,
       3,
-      beginner ? 'In the water, technique beats fitness. A course or a coach helps more than any plan.' : 'Better technique is free speed.',
+      beginner ? 'A coach helps most here' : 'Free speed',
       ['200 m easy', `${drills} x 50 m drill, 20 s rest: ${['one arm', 'catch-up', 'side kick', 'fists closed'][turn % 4]}`, main, '100 m easy'],
       4,
     );
@@ -134,12 +134,12 @@ export function swim(i: PlanInput, minutes: number, kind: 'technique' | 'interva
     const rest = Math.max(400, total - 400);
     const size = [100, 200, 50, 300].filter((x) => rest / x >= 2.5)[turn % (rest >= 750 ? 4 : rest >= 500 ? 3 : 2)]!;
     const n = nice(rest / size);
-    return part(`Swim ${n} x ${size}\u00a0m`, m, 7, 'Teaches you to hold your pace when it gets hard.', ['300 m easy with a few drills', `${n} x ${size} m${size === 100 ? at : i.swim400 ? `, ${clock((pace * size) / 100)} each` : ', hard but even'}, ${size >= 200 ? 25 : 15} s rest`, '100 m easy'], 6, (n * size * pace) / 6000);
+    return part(`Swim ${n} x ${size}\u00a0m`, m, 7, 'Hold your pace', ['300 m easy, some drills', `${n} x ${size} m${size === 100 ? at : i.swim400 ? `, ${clock((pace * size) / 100)} each` : ', hard but even'}, ${size >= 200 ? 25 : 15} s rest`, '100 m easy'], 6, (n * size * pace) / 6000);
   }
   const race = { sprint: 750, olympic: 1500, half: 1900, ironman: 3800 }[goal.id as 'sprint'] ?? 1500;
   const long = round(Math.min(race, total - 300, Math.max(i.swim, 200) * (1.1 + turn * 0.12)), 100);
   const left = Math.max(0, total - 300 - long);
-  return part(`Endurance swim ${total}\u00a0m`, m, 5, 'Long and calm, to get used to the distance. In summer, do it in open water with others.', ['200 m easy', `${long} m without a break, calm and long strokes`, ...(left >= 200 ? [`${Math.round(left / 100)} x 100 m easy, 15 s rest`] : []), '100 m easy']);
+  return part(`Endurance swim ${total}\u00a0m`, m, 5, 'Get used to the distance', ['200 m easy', `${long} m without a break`, ...(left >= 200 ? [`${Math.round(left / 100)} x 100 m easy, 15 s rest`] : []), '100 m easy']);
 }
 
 /* ---------- the day ---------- */
@@ -147,12 +147,12 @@ export function swim(i: PlanInput, minutes: number, kind: 'technique' | 'interva
 export function raceDay(i: PlanInput, goal: Goal): Part {
   const { swim: s, bike, run } = goal.race.parts;
   const p = goal.race.percent;
-  const range = `${p - 4}% to ${p}% of FTP`;
+  const range = `${p - 4} to ${p}% of FTP`;
   const steps: string[] = [];
-  if (s) steps.push('Swim: start calmly, find feet to follow, breathe out under water');
-  steps.push(`Ride: ${range}. ${bike > 100 ? 'The first half hour should feel too easy' : 'Settle in for five minutes, then hold it'}`);
-  if (bike > 100) steps.push('Eat 60 to 90 g of carbohydrate an hour, as you practised, and drink to thirst');
-  if (run) steps.push(p < 75 ? 'Run: easy to the halfway mark, walk through every aid station, then see what is left' : p < 87 ? 'Run: hold back for the first 5 km, then settle' : 'Run: controlled for the first kilometre, then everything');
+  if (s) steps.push('Swim: start calm, follow feet');
+  steps.push(`Ride: ${range}${bike > 100 ? ', first 30 min easier' : ''}`);
+  if (bike > 100) steps.push('Eat 60 to 90 g of carbs an hour, drink to thirst');
+  if (run) steps.push(p < 75 ? 'Run: easy to halfway, walk the aid stations' : p < 87 ? 'Run: hold back for 5 km' : 'Run: hold back for 1 km');
   const minutes = s + bike + run;
-  return { name: i.event || (goal.id === 'longride' ? `${i.km ?? 150} km ride` : goal.name), minutes, easy: 0, load: Math.round((bike / 60) * (p / 100) ** 2 * 100 + ((s + run) / 60) * (p < 75 ? 50 : p < 87 ? 65 : 85)), effort: p < 75 ? 8 : 9, zone: p <= 75 ? 2 : p <= 90 ? 3 : 4, why: 'All the work is done. Enjoy it.', steps };
+  return { name: i.event || (goal.id === 'longride' ? `${i.km ?? 150} km ride` : goal.name), minutes, easy: 0, load: Math.round((bike / 60) * (p / 100) ** 2 * 100 + ((s + run) / 60) * (p < 75 ? 50 : p < 87 ? 65 : 85)), effort: p < 75 ? 8 : 9, zone: p <= 75 ? 2 : p <= 90 ? 3 : 4, why: 'Enjoy it', steps };
 }

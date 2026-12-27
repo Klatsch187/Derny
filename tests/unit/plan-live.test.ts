@@ -44,6 +44,11 @@ describe('A plan in use', () => {
     expect(state.findWorkout(`plan:${find((x) => x.sport === 'swim').id}`)).toBeNull();
   });
 
+  it('leaves out the pep talk that older plans have in their rides', () => {
+    const s = { ...find((x) => x.sport === 'bike'), text: '10m 45-75%\n3x 10m 90% @90 "Smooth circles", 4m 50%\n25m 65% @88 "Drink something", 5m 55% "Stand up, stretch"' };
+    expect(state.plannedWorkout(s).text).toBe('10m 45-75%\n3x 10m 90% @90, 4m 50%\n25m 65% @88 "Drink something", 5m 55% "Stand up, stretch"');
+  });
+
   it('counts a ride for its training, unless it was stopped right away', async () => {
     const s = find((x) => x.role === 'bike-hard');
     await ridden(s, 0.2);
@@ -188,7 +193,7 @@ describe('A plan in use', () => {
     const next: PlanInput = { ...currentInput(state.plan.value!), running: 'yes' };
     expect(next.longRun).toBe(0);
     const runs = option(next, 'steady', '2027-01-12').sessions.filter((s) => s.sport === 'run');
-    expect(runs[0]!.steps![1]).toMatch(/^7 times 1 min easy run/);
+    expect(runs[0]!.steps![1]).toMatch(/^7 x 1 min easy run/);
   });
 
   it('counts strength training as done with one tap, legs with a load and arms without', async () => {
@@ -224,10 +229,10 @@ describe('A plan in use', () => {
     expect(legsNote(p(), findSession(ride.id)!)).toBeNull();
     expect(legsNote(p(), findSession(legs.id)!)).toBeNull();
     await moveSession(legs.id, alone[1]!);
-    expect(legsNote(p(), findSession(ride.id)!)).toMatch(/right after a leg day/);
+    expect(legsNote(p(), findSession(ride.id)!)).toMatch(/^Leg day the day before/);
     await moveSession(legs.id, alone[2]!);
-    expect(legsNote(p(), findSession(ride.id)!)).toMatch(/Do this first/);
-    expect(legsNote(p(), findSession(legs.id)!)).toMatch(/Do that first/);
+    expect(legsNote(p(), findSession(ride.id)!)).toMatch(/this first/);
+    expect(legsNote(p(), findSession(legs.id)!)).toMatch(/first, then a 3 h gap/);
     await skipSession(legs.id, true);
     expect(legsNote(p(), findSession(ride.id)!)).toBeNull();
     // Arms and back are no reason to change anything.

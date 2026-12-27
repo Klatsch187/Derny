@@ -143,6 +143,7 @@ describe('Plans for many different riders', () => {
     for (const { list, name } of all) {
       for (const s of list) {
         w.unless(!/\b1 x|undefined|NaN/.test(s.name), () => `${s.name}: ${name}`);
+        w.unless(s.why.length > 0 && s.why.length < 36, () => `more than a few words: ${s.why}`);
         w.unless(s.load > 0 === !s.role.startsWith('upper') && s.easy >= 0 && s.easy <= s.minutes, () => `${s.name}, load ${s.load}, ${s.easy} of ${s.minutes} easy: ${name}`);
         if (s.sport !== 'bike') {
           w.unless(!!s.steps?.length && !/undefined|NaN|(^| )-\d/.test(s.steps.join(' ')), () => `${s.name}: ${s.steps?.join(' / ')}: ${name}`);
@@ -350,7 +351,7 @@ describe('How the weeks grow', () => {
   it('gives new runners walking breaks first', () => {
     const input = { ...rider, goal: 'sprint' as const, date: '2027-04-04', longRun: 0, days: [45, 45, 45, 45, 0, 90, 60] };
     const runs = fill(input, 'steady', outline(input, 'steady', '2026-12-26')).filter((s) => s.sport === 'run');
-    expect(runs[0]!.steps).toEqual(['5 min brisk walk', '7 times 1 min easy run, 2 min walk', '4 min walk']);
+    expect(runs[0]!.steps).toEqual(['5 min walk', '7 x 1 min easy run, 2 min walk', '4 min walk']);
     const through = runs.findIndex((s) => !s.name.startsWith('Run and walk'));
     expect(through).toBeGreaterThan(10);
     expect(runs.slice(through).every((s) => !s.name.startsWith('Run and walk'))).toBe(true);
@@ -388,14 +389,14 @@ describe('Advice', () => {
   it('says what is missing when it doesn’t', () => {
     const busy = say({ days: [45, 60, 45, 60, 0, 90, 60] });
     expect(busy.fit).toBe('short');
-    expect(busy.reasons.join(' ')).toMatch(/12 hours or more.*no day has room for more/s);
+    expect(busy.reasons.join(' ')).toMatch(/^Needs 12 h a week, you have .*Needs a long ride of 4 h, you have/s);
     expect(busy.later).toBeUndefined(); // more weeks don't help
     expect(busy.instead).toBeDefined();
     const soon = say({ date: '2027-03-21' });
     expect(soon.fit).toBe('short');
-    expect(soon.reasons[0]).toMatch(/^From 5 hours a week now/);
+    expect(soon.reasons[0]).toMatch(/^Needs 12 h a week, .* is safe by then/);
     expect(soon.later!.date > '2027-03-21').toBe(true);
-    expect(say({ running: 'no' }).headline).toBe('Not without running.');
+    expect(say({ running: 'no' }).headline).toBe('Not without running');
   });
 
   it('keeps its promises', () => {

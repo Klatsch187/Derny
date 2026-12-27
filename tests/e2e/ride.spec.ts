@@ -29,17 +29,17 @@ test('rides a custom workout on the KICKR from start to file export', async ({ a
   await expect(page.locator('.now-step')).toContainText('Recovery');
   // The trainer holds the watts, so the cadence is what counts.
   await expect(page.locator('.now-big')).toHaveText('Cadence 92');
-  await expect(page.locator('.now-main')).toContainText('hold 74 to 102 rpm');
-  await expect(page.locator('.now-body')).toContainText('100W, target 100');
-  await expect(page.locator('.now-body')).toContainText('120bpm, zone 2');
-  await expect(page.locator('.now-next')).toHaveText('Then 1 min at 200 W');
+  await expect(page.locator('.now-main')).toContainText('74–102 rpm');
+  await expect(page.locator('.now-body')).toContainText('100of 100 W');
+  await expect(page.locator('.now-body')).toContainText('120bpm Z2');
+  await expect(page.locator('.now-next')).toHaveText('Next 1 min, 200 W');
 
   await seconds(page, 36);
   expect((await targets(page)).at(-1)).toBe(200);
   await expect(page.locator('.now-step')).toHaveText('Go');
-  await expect(page.locator('.now-main')).toContainText('hold 90 to 100 rpm');
+  await expect(page.locator('.now-main')).toContainText('90–100 rpm');
   await seconds(page, 25);
-  await expect(page.locator('.now-step')).toHaveText('Threshold1 of 2');
+  await expect(page.locator('.now-step')).toHaveText('Threshold1/2');
 
   await seconds(page, 35);
   expect((await targets(page)).at(-1)).toBe(100);
@@ -49,17 +49,18 @@ test('rides a custom workout on the KICKR from start to file export', async ({ a
   await page.getByRole('button', { name: 'Easier' }).click();
 
   await seconds(page, 185);
-  await expect(page.getByText('Workout complete')).toBeVisible();
+  await expect(page.getByText('Workout done')).toBeVisible();
   await endAndSave(page);
 
   await expect(page.getByRole('heading', { level: 1, name: 'Short one' })).toBeVisible();
-  await expect(page.locator('.facts')).toContainText('120bpm average');
+  await expect(page.locator('.facts').last()).toContainText('120bpm');
+  await page.getByText('Steps', { exact: true }).click();
   await expect(page.locator('.laps').first().locator('tbody tr')).toHaveCount(7); // 6 steps and the extra time
   await expect(page.locator('.laps').first()).toContainText('Threshold1:00200');
   // The flywheel is let go at the end.
   expect(await page.evaluate(() => window.fake.kickr.log.at(-1)!.bytes)).toEqual([0x11, 0, 0, 0, 0, 40, 51]);
 
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save .fit' }).click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '.fit' }).click()]);
   expect(download.suggestedFilename()).toBe('2026-12-26-short-one.fit');
   const decoder = new Decoder(Stream.fromByteArray([...readFileSync(await download.path())]));
   expect(decoder.checkIntegrity()).toBe(true);
@@ -78,7 +79,7 @@ test('pauses when the legs stop and eases back in', async ({ app: page }) => {
   await seconds(page, 30);
   await page.evaluate(() => window.fake.stop());
   await seconds(page, 8);
-  await expect(page.getByText('You stopped pedalling')).toBeVisible();
+  await expect(page.getByText('Pedal to continue')).toBeVisible();
   expect((await targets(page)).at(-1)).toBe(90);
   await seconds(page, 60);
   const before = await page.locator('.ride-title').textContent();
@@ -86,7 +87,7 @@ test('pauses when the legs stop and eases back in', async ({ app: page }) => {
   await page.evaluate(() => window.fake.pedal());
   await seconds(page, 3);
   await expect(page.locator('.now-time')).toBeVisible();
-  expect(before).toContain('to go');
+  expect(before).toContain('left');
   const t = await targets(page);
   expect(t.at(-1)).toBeGreaterThan(90);
   expect(t.at(-1)).toBeLessThan(200);
@@ -106,7 +107,7 @@ test('gets the trainer back after a dropout and sends the current target again',
     window.fake.kickr.lose();
   });
   await seconds(page, 9);
-  await expect(page.getByRole('alert')).toContainText('Lost the trainer');
+  await expect(page.getByRole('alert')).toContainText('Trainer lost');
   await page.evaluate(() => {
     window.fake.kickr.outOfRange = false;
     window.fake.kickr.log.length = 0;
@@ -117,7 +118,7 @@ test('gets the trainer back after a dropout and sends the current target again',
   expect(await page.evaluate(() => window.fake.kickr.log.map((l) => l.bytes[0]).slice(0, 3))).toEqual([0, 7, 5]);
   await seconds(page, 8);
   expect((await targets(page)).at(-1)).toBe(180);
-  await expect(page.locator('.now-body')).toContainText('180W, target 180');
+  await expect(page.locator('.now-body')).toContainText('180of 180 W');
 });
 
 test('shows when the legs are too slow or too fast, and lets go before they stall', async ({ app: page }) => {
@@ -125,59 +126,59 @@ test('shows when the legs are too slow or too fast, and lets go before they stal
   await page.getByRole('button', { name: 'Ride this' }).click();
   await connect(page, 'KICKR');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.getByText('you hold the cadence')).toBeVisible();
+  await expect(page.locator('.call-key')).toHaveText('faster slower');
   const field = page.locator('.ride .infield');
   const colour = () => field.locator('.infield-flood').evaluate((e) => getComputedStyle(e).getPropertyValue('--flood').trim());
   await page.evaluate(() => window.fake.pedal(91));
   await seconds(page, 20);
-  await expect(page.locator('.now-main')).toContainText('hold 85 to 95 rpm');
+  await expect(page.locator('.now-main')).toContainText('85–95 rpm');
   expect(await colour()).toBe('#f3de24');
 
   await page.evaluate(() => window.fake.pedal(78));
   await seconds(page, 2);
-  await expect(page.locator('.now-main')).toContainText('hold 85 to 95 rpm'); // not at every wobble
+  await expect(page.locator('.now-main')).toContainText('85–95 rpm'); // not at every wobble
   await seconds(page, 6);
-  await expect(page.locator('.now-main')).toContainText('Faster, at least 85');
+  await expect(page.locator('.now-main')).toContainText('Faster');
   expect(await colour()).toBe('#10171a');
 
   await page.evaluate(() => window.fake.pedal(102));
   await seconds(page, 10);
-  await expect(page.locator('.now-main')).toContainText('Slower, at most 95');
+  await expect(page.locator('.now-main')).toContainText('Slower');
   expect(await colour()).toBe('#eff3f1');
 
   await page.evaluate(() => window.fake.pedal(90));
   await seconds(page, 5);
-  await expect(page.locator('.now-main')).toContainText('hold 85 to 95 rpm');
+  await expect(page.locator('.now-main')).toContainText('85–95 rpm');
   expect(await colour()).toBe('#f3de24');
 
   // About to stall: the trainer lets go, and builds up again once the legs turn.
   await page.evaluate(() => window.fake.pedal(42));
   await seconds(page, 6);
-  await expect(page.locator('.now-main')).toContainText('Lighter for a moment');
+  await expect(page.locator('.now-main')).toContainText('Spin up');
   expect((await targets(page)).at(-1)).toBe(81);
   await page.evaluate(() => window.fake.pedal(90));
   await seconds(page, 12);
   expect((await targets(page)).at(-1)).toBe(180);
-  await expect(page.locator('.now-main')).toContainText('hold 85 to 95 rpm');
+  await expect(page.locator('.now-main')).toContainText('85–95 rpm');
 
   // With the resistance in the rider's own hands, the watts are the thing to watch.
   await page.getByRole('switch').click();
   await seconds(page, 5);
   await expect(page.locator('.now-big')).toContainText('Power');
-  await expect(page.locator('.now-main')).toContainText('target 180');
+  await expect(page.locator('.now-main')).toContainText('of 180 W');
   await expect(page.locator('.now-body')).toContainText('90rpm');
 });
 
 test('keeps its colour if the rider wants no light for the cadence', async ({ app: page }) => {
   await page.goto('/#/settings');
-  await page.getByRole('switch', { name: 'Show my cadence as light' }).click();
+  await page.getByRole('switch', { name: 'Cadence colours' }).click();
   await writeWorkout(page, 'Steady', '20m 90% @90');
   await page.getByRole('button', { name: 'Ride this' }).click();
   await connect(page, 'KICKR');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.evaluate(() => window.fake.pedal(70));
   await seconds(page, 20);
-  await expect(page.locator('.now-main')).toContainText('Faster, at least 85');
+  await expect(page.locator('.now-main')).toContainText('Faster');
   expect(await page.locator('.ride .infield-flood').evaluate((e) => getComputedStyle(e).getPropertyValue('--flood').trim())).toBe('#f3de24');
 });
 
@@ -242,7 +243,7 @@ test('reads a strap that is paired with the trainer', async ({ app: page }) => {
   await page.getByRole('button', { name: 'Ride this' }).click();
   await connect(page, 'KICKR');
   await seconds(page, 2);
-  await expect(page.getByText('118 bpm, passed on by the trainer')).toBeVisible();
+  await expect(page.getByText('118 bpm, from the trainer')).toBeVisible();
   await page.evaluate(() => window.fake.pedal());
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await seconds(page, 15);
@@ -262,8 +263,8 @@ test('takes the heart rate from a COROS watch', async ({ app: page }) => {
 
   // The watch only sends something once the rider tells it to.
   await seconds(page, 6);
-  await expect(row).toContainText('No heartbeat yet');
-  await expect(row.getByRole('status')).toContainText('Hold the back button on the watch and open “Broadcast HR”.');
+  await expect(row).toContainText('No heartbeat');
+  await expect(row.getByRole('status')).toContainText('hold the back button, open “Broadcast HR”');
   await page.evaluate(() => (window.fake.watch.broadcasting = true));
   await seconds(page, 2);
   await expect(row).toContainText('72 bpm, battery 54%');
@@ -283,7 +284,7 @@ test('takes the heart rate from a COROS watch', async ({ app: page }) => {
   await seconds(page, 30);
   await expect(page.locator('.now-body')).toContainText('134bpm');
   await endAndSave(page);
-  await expect(page.locator('.facts')).toContainText('134bpm average');
+  await expect(page.locator('.facts')).toContainText('134bpm');
 });
 
 test('helps when a strap or watch is not in the list', async ({ app: page }) => {
@@ -291,7 +292,7 @@ test('helps when a strap or watch is not in the list', async ({ app: page }) => 
   await page.evaluate(() => (window.fake.cancelNext = true));
   await connect(page, 'Heart rate');
   const row = page.locator('.device').nth(1);
-  await expect(row.getByRole('status')).toContainText('A COROS watch only talks to one device at a time');
+  await expect(row.getByRole('status')).toContainText('For a COROS watch');
   await expect(row.getByRole('alert')).toHaveCount(0);
   await connect(page, 'Heart rate');
   await expect(row).toContainText('60 bpm, battery 77%');
@@ -321,7 +322,7 @@ test('explains why it cannot connect, and cancelling the picker is fine', async 
 
   await page.evaluate(() => (window.fake.kickr.refuseControl = true));
   await connect(page, 'KICKR');
-  await expect(page.locator('.device').first()).toContainText('Another app is controlling the trainer');
+  await expect(page.locator('.device').first()).toContainText('Another app controls the trainer');
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
 
   await page.evaluate(() => (window.fake.kickr.refuseControl = false));
@@ -342,7 +343,7 @@ test('picks up a ride that was cut off', async ({ app: page }) => {
   page.on('dialog', (d) => void d.accept());
   await page.goto('about:blank');
   await page.goto('/');
-  await expect(page.getByText('was cut off after 1:3')).toBeVisible();
+  await expect(page.getByText('Cut off, stopped at 1:3')).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('Paused')).toBeVisible();
   await connect(page, 'KICKR');
@@ -351,9 +352,9 @@ test('picks up a ride that was cut off', async ({ app: page }) => {
   await seconds(page, 20);
   expect((await targets(page)).at(-1)).toBe(140);
   await endAndSave(page);
-  await expect(page.locator('.facts')).toContainText(/1:5\d ?ridden/);
+  await expect(page.locator('.facts')).toContainText(/1:5\dmin/);
   await page.goto('/#/');
-  await expect(page.getByText('was cut off')).toBeHidden();
+  await expect(page.getByText('stopped at')).toBeHidden();
 });
 
 test('suggests a new FTP after a ramp test', async ({ app: page }) => {
@@ -366,9 +367,9 @@ test('suggests a new FTP after a ramp test', async ({ app: page }) => {
   await page.evaluate(() => window.fake.stop());
   await seconds(page, 8);
   await endAndSave(page);
-  await expect(page.getByText(/This test puts your FTP at 21\d W/)).toBeVisible();
+  await expect(page.getByText(/^FTP 21\d W/)).toBeVisible();
   await page.getByRole('button', { name: /^Use 21\d W$/ }).click();
-  await expect(page.getByText('That is what Derny already uses.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Use 21\d W$/ })).toHaveCount(0);
 });
 
 test('lets the rider take over from the target', async ({ app: page }) => {
@@ -378,7 +379,7 @@ test('lets the rider take over from the target', async ({ app: page }) => {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.evaluate(() => window.fake.pedal());
   await seconds(page, 20);
-  await page.getByRole('switch', { name: 'Trainer holds the target' }).click();
+  await page.getByRole('switch', { name: 'ERG: the trainer holds the target' }).click();
   await seconds(page, 1);
   expect(await page.evaluate(() => window.fake.kickr.load)).toEqual({ kind: 'grade', grade: 0 });
   await page.getByRole('button', { name: 'Steeper' }).click();

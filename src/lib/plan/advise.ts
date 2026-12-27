@@ -1,4 +1,5 @@
 import { addDays, weekStart } from '../metrics/form';
+import { spell } from '../span';
 import { fill, firstDay, outline, type Outline } from './build';
 import { goalOf, isTriathlon, type Goal } from './goals';
 import { anyStrength, openDays, strengthOf } from './strength';
@@ -31,15 +32,7 @@ function limits(input: PlanInput, o: Outline): Limit[] {
   return out;
 }
 
-/** 95 → "1 h 35", 240 → "4 h", 45 → "45 min" */
-export const spell = (m: number) => {
-  const x = Math.round(m);
-  if (x < 60) return `${x} min`;
-  return x % 60 ? `${Math.floor(x / 60)} h ${x % 60}` : `${x / 60} h`;
-};
 const about = (m: number) => spell(Math.round(m / 15) * 15);
-const A: Record<GoalId, string> = { sprint: 'A sprint triathlon', olympic: 'An Olympic triathlon', half: 'A half Ironman', ironman: 'An Ironman', longride: 'This ride', ftp: 'A higher FTP', fitness: 'Getting fit' };
-export const withArticle = (g: GoalId) => A[g];
 
 /** Strength training keeps some days for itself, on which there would be time for riding. */
 const ownDays = (i: PlanInput) => {
@@ -62,19 +55,22 @@ function strengthReason(input: PlanInput, style: StyleId, today: string, o: Outl
   if (!gym.legs) return null;
   const what = clash(o);
   const many = gym.legs > 1;
-  if (!what) return many ? 'After each leg day there is an easy day, a swim or a day off.' : 'After your leg day there is an easy day, a swim or a day off.';
-  const problem = `${what === 'hard' ? 'Something hard' : what === 'ride' ? 'The long ride' : 'The long run'} comes right after a leg day, because your week leaves no better place.`;
+  if (!what) return `Easy after ${many ? 'every' : 'the'} leg day.`;
+  const problem = `${what === 'hard' ? 'Something hard' : what === 'ride' ? 'The long ride' : 'The long run'} comes right after a leg day.`;
   const better = (patch: Partial<typeof gym>) => outline({ ...input, strength: { ...gym, ...patch } }, style, today);
   if (gym.fixed) {
     const { fixed: _, ...loose } = gym;
     const free = outline({ ...input, strength: loose }, style, today);
     const days = free.slots.filter((s) => s.kind === 'legs').map((s) => s.day);
-    if (!clash(free) && days.length) return `${problem} ${inWords(days.sort((a, b) => a - b).map((d) => DAYS[d]!))} would suit your legs better.`;
+    if (!clash(free) && days.length) return `${problem} ${inWords(days.sort((a, b) => a - b).map((d) => DAYS[d]!))} would be better.`;
   }
-  if (!gym.sameDay && !clash(better({ sameDay: true }))) return `${problem} That would go away if a ride on the same day were fine.`;
-  if (gym.legs > 2 && !gym.fixed && !clash(better({ legs: 2 }))) return `${problem} With two leg days a week it would work out.`;
+  if (!gym.sameDay && !clash(better({ sameDay: true }))) return `${problem} Strength and riding on the same day would avoid it.`;
+  if (gym.legs > 2 && !gym.fixed && !clash(better({ legs: 2 }))) return `${problem} Two leg days a week would avoid it.`;
   return problem;
 }
+
+/** What there is of it: as much as the week has room for, or as much as can safely grow until the event. */
+const reach = (much: string, l: Limit) => (l.week ? `you have ${much}` : `${much} is safe by then`);
 
 export interface Verdict {
   fit: Fit;
@@ -93,25 +89,19 @@ export function judge(input: PlanInput, style: StyleId, today: string, o = outli
   const fit = noRun ? 'short' : worst(all.map((l) => l.fit));
   const weeks = o.weeks.length;
   const reasons: string[] = [];
-  if (noRun) reasons.push('Without running you can’t prepare for the last part of a triathlon. Until your legs are ready, this plan keeps you fit on the bike and in the water.');
+  if (noRun) reasons.push('Until you can run, this keeps you fit on the bike and in the water.');
   for (const l of all) {
     if (l.fit === 'good') continue;
     if (l.what === 'hours') {
-      reasons.push(
-        l.week
-          ? `${A[goal.id]} usually takes ${goal.hours.good} hours or more ${goal.event ? 'in the big weeks' : 'a week'}. Your week has room for ${about(o.most)}${ownDays(input) ? ', because strength training has days of its own' : ''}.`
-          : `From ${input.hours ? `${input.hours} hours a week` : 'where you are'} now, the plan can safely get to ${about(o.most)} by then. ${goal.hours.good} hours or more would be better.`,
-      );
+      reasons.push(`Needs ${goal.hours.good} h a week, ${reach(about(o.most), l)}${l.week && ownDays(input) ? ' next to strength' : ''}.`);
     } else if (l.what === 'ride') {
-      const need = spell(goal.needs.bike[1]);
-      reasons.push(l.week ? `Your long rides end at ${spell(o.ride)}, because no day has room for more. ${need} or longer would be better.` : `Your long ride can grow to ${spell(o.ride)} by then. ${need} or longer would be better.`);
+      reasons.push(`Needs a long ride of ${spell(goal.needs.bike[1])}, ${reach(spell(o.ride), l)}.`);
     } else {
-      const need = spell(goal.needs.run[1]);
-      reasons.push(l.week ? `Your long runs end at ${spell(o.run)}, because the day for them has no more room. ${need} or longer would be better.` : `Your long run can grow to ${spell(o.run)} by then, a tenth at a time to spare your legs. ${need} or longer would be better.`);
+      reasons.push(`Needs a long run of ${spell(goal.needs.run[1])}, ${reach(spell(o.run), l)}.`);
     }
   }
   if (!reasons.length) {
-    reasons.push(goal.event ? `${weeks} ${weeks === 1 ? 'week is' : 'weeks are'} enough to build up from where you are, and your week has room for the long sessions.` : `Your week has room for it, and ${weeks} weeks are enough to see a difference.`);
+    reasons.push(`${weeks} ${weeks === 1 ? 'week is' : 'weeks are'} enough.`);
   }
 
   const strong = strengthReason(input, style, today, o);
@@ -119,7 +109,7 @@ export function judge(input: PlanInput, style: StyleId, today: string, o = outli
 
   const v: Verdict = {
     fit,
-    headline: fit === 'good' ? 'This fits.' : fit === 'tight' ? 'Possible, but tight.' : noRun ? 'Not without running.' : goal.event ? 'Too much for the time you have.' : 'Very little time for this.',
+    headline: fit === 'good' ? 'It fits' : fit === 'tight' ? 'Tight' : noRun ? 'Not without running' : 'Too little time',
     reasons,
   };
   if (fit !== 'good' && !noRun && goal.event) {
@@ -147,9 +137,9 @@ export function recommend(input: PlanInput): { style: StyleId; because: string }
   const goal = goalOf(input);
   const hours = Math.min(goal.hours.most, openDays(input).reduce((a, b) => a + b, 0) / 60);
   const little = goal.id === 'fitness' ? 0 : isTriathlon(goal) ? goal.hours.good * 0.8 : 5;
-  if (hours < little) return { style: 'compact', because: `You have ${about(hours * 60)} a week. With so little time, intervals bring more than easy hours.` };
-  if (input.before === 'often' && input.hours >= Math.max(6, goal.hours.good * 0.6) && goal.id !== 'fitness') return { style: 'polarized', because: 'You already train a lot. In studies, trained athletes gained a little more by keeping easy days easy and hard days hard.' };
-  return { style: 'steady', because: 'In studies, hobby athletes gained a little more from a broad mix with some tempo in it, and it is kinder to your legs than many intervals.' };
+  if (hours < little) return { style: 'compact', because: `With ${about(hours * 60)} a week, intervals bring more than easy hours.` };
+  if (input.before === 'often' && input.hours >= Math.max(6, goal.hours.good * 0.6) && goal.id !== 'fitness') return { style: 'polarized', because: 'Trained athletes gained a little more this way.' };
+  return { style: 'steady', because: 'Hobby athletes gained a little more this way.' };
 }
 
 export interface Facts {

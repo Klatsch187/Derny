@@ -1,3 +1,5 @@
+import { spell } from '../lib/span';
+
 /** 252 → "4:12", 3765 → "1:02:45" */
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
@@ -7,15 +9,8 @@ export function clock(seconds: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
 }
 
-/** 4200 → "70 min" */
-export const minutes = (seconds: number) => `${Math.round(seconds / 60)} min`;
-
-/** 11520 → "3 h 12 min" */
-export function hours(seconds: number): string {
-  const m = Math.round(seconds / 60);
-  if (m < 60) return `${m} min`;
-  return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
-}
+/** 4200 → "70 min", 11520 → "3:12 h" */
+export const hours = (seconds: number) => spell(seconds / 60);
 
 const parse = (key: string) => {
   const [y, m, d] = key.split('-').map(Number) as [number, number, number];

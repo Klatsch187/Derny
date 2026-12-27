@@ -57,7 +57,7 @@ test('connects to Strava, sends the next ride there, and lets go of it again', a
   await expect.poll(async () => (await seconds(page, 2), page.getByText('On Strava since 26 Dec.').count())).toBe(1);
   expect(strava.uploads).toEqual([{ external: expect.stringMatching(/^derny-\w+$/), name: 'Logged', description: null, trainer: '1', size: expect.any(Number), fit: true }]);
   await expect(page.getByRole('link', { name: 'View on Strava' }).first()).toHaveAttribute('href', `https://www.strava.com/activities/${strava.activity(0)}`);
-  await expect(page.getByRole('button', { name: 'Send to Strava' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Strava', exact: true })).toHaveCount(0);
 
   await page.goto('/#/settings');
   await page.getByRole('button', { name: 'Disconnect' }).click();
@@ -72,7 +72,7 @@ test('ticks off the plan with a run from Strava', async ({ app: page }) => {
   await page.getByRole('button', { name: /^Olympic triathlon/ }).click();
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next', exact: true }).click();
   await seconds(page, 0.5);
-  await page.getByRole('button', { name: 'Start this plan' }).first().click();
+  await page.getByRole('button', { name: 'Start', exact: true }).first().click();
   await expect(page.locator('.days')).toBeVisible();
   await page.clock.pauseAt(new Date('2027-01-03T18:00:00')); // the end of the first week
   await page.reload();
@@ -88,20 +88,20 @@ test('ticks off the plan with a run from Strava', async ({ app: page }) => {
   await offers.getByRole('button', { name: 'Count it' }).click();
   await seconds(page, 0.1);
   await expect(page.getByLabel('Time')).toHaveValue('31');
-  await page.getByRole('button', { name: 'It was something else' }).click();
+  await page.getByRole('button', { name: 'Something else' }).click();
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await offers.getByRole('button', { name: 'Count it' }).click();
   await seconds(page, 0.1);
-  await page.getByRole('button', { name: 'Mark as done' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(offers).toHaveCount(0);
-  await expect(page.locator('.plan-row', { hasText: 'Run and walk' })).toContainText('31 min done');
+  await expect(page.locator('.plan-row', { hasText: 'Run and walk' })).toContainText('31 min');
   expect(strava.uploads).toEqual([]);
 });
 
 test('shows how to put a ride on Strava by hand', async ({ app: page }) => {
   await rideFor(page, 20);
-  await page.getByRole('button', { name: 'Send to Strava' }).click();
+  await page.getByRole('button', { name: 'Strava', exact: true }).click();
   await seconds(page, 0.1);
   const sheet = page.getByRole('dialog', { name: 'Put this ride on Strava' });
   await expect(sheet.getByRole('link', { name: 'strava.com/upload/select' })).toHaveAttribute('href', 'https://www.strava.com/upload/select');

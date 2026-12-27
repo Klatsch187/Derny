@@ -153,7 +153,7 @@ describe('Bluetooth in the Android app', () => {
 
     Object.assign(s, { allowed: true, on: false, turnsOn: false });
     expect(await t.choose()).toBe(false);
-    expect(t.problem.value).toBe('Bluetooth is off. Turn it on and try again.');
+    expect(t.problem.value).toBe('Bluetooth is off. Turn it on.');
 
     s.turnsOn = true; // Android asks, and the rider agrees
     done = t.choose();
@@ -167,7 +167,7 @@ describe('Bluetooth in the Android app', () => {
     const t = new BleTrainer(memory());
     vi.stubGlobal('navigator', Object.assign(Object.create(null), { bluetooth: navigator.bluetooth, userAgent: 'Mozilla/5.0 (Linux; Android 11; Pixel 3)' }));
     expect(await t.choose()).toBe(false);
-    expect(t.problem.value).toContain('while location is on');
+    expect(t.problem.value).toContain('Turn on location');
     vi.unstubAllGlobals();
   });
 

@@ -17,7 +17,7 @@ export function SendToStrava({ ride, data, file }: { ride: Ride; data: RideData;
   if (s?.at) {
     return s.activity ? (
       <a class="btn" href={activityUrl(s.activity)} target="_blank" rel="noreferrer">
-        View on Strava
+        On Strava
       </a>
     ) : null;
   }
@@ -33,13 +33,13 @@ export function SendToStrava({ ride, data, file }: { ride: Ride; data: RideData;
           void sendRide(ride.id).then(() => sentState(ride.id)?.at && toast('The ride is on Strava'));
         }}
       >
-        {busy ? 'Sending to Strava' : 'Send to Strava'}
+        {busy ? 'Sending' : 'Strava'}
       </button>
       {byHand && (
         <Sheet title="Put this ride on Strava" onClose={() => setByHand(false)}>
           <ol class="howto">
             <li>
-              Save the file of the ride.
+              Save the file
               <br />
               <button class="btn btn-small" onClick={() => saveFile(`${file}.fit`, encodeFit(ride, data), 'application/vnd.ant.fit')}>
                 Save .fit
@@ -50,7 +50,7 @@ export function SendToStrava({ ride, data, file }: { ride: Ride; data: RideData;
               <a href={UPLOAD_PAGE} target="_blank" rel="noreferrer">
                 {UPLOAD_PAGE.replace('https://www.', '')}
               </a>{' '}
-              in the browser, sign in and choose the file.{matchMedia('(pointer: coarse)').matches && ' If the page doesn’t let you on the phone, switch the browser to the desktop site.'}
+              and choose it{matchMedia('(pointer: coarse)').matches && '. On a phone it may take the desktop site'}
             </li>
           </ol>
           {STRAVA_CONNECTION && (

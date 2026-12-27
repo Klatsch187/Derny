@@ -69,12 +69,12 @@ export function legsNote(p: Plan, s: Session): string | null {
   if (s.sport === 'strength') {
     if (!isLegs(s)) return null;
     const hard = same.find(demanding);
-    if (hard) return `${hard.name} is on the same day. Do that first, while your legs are fresh, and leave three hours in between if you can.`;
-    return same.some((x) => x.sport !== 'strength') ? 'What you do first on this day makes no difference. Three hours in between are good if you have them.' : null;
+    if (hard) return `${hard.name} first, then a 3 h gap.`;
+    return same.some((x) => x.sport !== 'strength') ? 'Any order today, best with a 3 h gap.' : null;
   }
   const legs = (day: string) => others(day).some((x) => isLegs(x) && statusOf(x) !== 'missed') || !!legsDone(activities.value, day);
-  if (legs(s.date)) return demanding(s) ? 'It’s a leg day too. Do this first, while your legs are fresh, and leave three hours in between if you can.' : 'It’s a leg day too. The order makes no difference. Three hours in between are good if you have them.';
-  if (demanding(s) && legs(addDays(s.date, -1))) return 'It comes right after a leg day. If your legs feel heavy, move it by a day or make it easier.';
+  if (legs(s.date)) return demanding(s) ? 'Leg day too: this first, then a 3 h gap.' : 'Leg day too: any order, best with a 3 h gap.';
+  if (demanding(s) && legs(addDays(s.date, -1))) return 'Leg day the day before. Heavy legs? Move or ease it.';
   return null;
 }
 

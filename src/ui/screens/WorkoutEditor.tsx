@@ -6,6 +6,7 @@ import { programText } from '../../lib/workout/format';
 import { tryParse, type ParseResult } from '../../lib/workout/parse';
 import { planStats, segmentZone } from '../../lib/workout/plan';
 import type { Load, Program, Segment, Step } from '../../lib/workout/types';
+import { Fold } from '../components/Facts';
 import { Profile } from '../components/Profile';
 import { Stepper } from '../components/Stepper';
 import { clock } from '../format';
@@ -63,7 +64,7 @@ export function WorkoutEditor({ id }: { id: string | null }) {
       }
       unsaved.set(slot, s.work);
       const back = id ? `/workouts/${id}/edit` : '/workouts/new';
-      if (path.peek() !== back) toast('Your changes are not saved yet', { label: 'Go back', run: () => go(back) });
+      if (path.peek() !== back) toast('Not saved yet', { label: 'Go back', run: () => go(back) });
     },
     [],
   );
@@ -88,7 +89,7 @@ export function WorkoutEditor({ id }: { id: string | null }) {
       <div class="stack">
         <h1>This workout is gone</h1>
         <p>
-          <a href={href('/workouts')}>Back to all workouts</a>
+          <a href={href('/workouts')}>Workouts</a>
         </p>
       </div>
     );
@@ -118,7 +119,7 @@ export function WorkoutEditor({ id }: { id: string | null }) {
         <Profile segments={segments} ftp={ftp} height={210} selected={current ? selected : null} onSelect={setSelected} dim={!!parsed.error} />
         {stats && (
           <p class="editor-stats">
-            <b class="num">{clock(stats.seconds)}</b> <span>load {Math.round(stats.load)}</span> <span>{Math.round(stats.intensity * 100)}% intensity</span> <span>{Math.round(stats.kj)} kJ</span>
+            <b class="num">{clock(stats.seconds)}</b> <span>load {Math.round(stats.load)}</span> <span>{Math.round(stats.intensity * 100)}% of FTP</span>
           </p>
         )}
       </div>
@@ -144,7 +145,7 @@ export function WorkoutEditor({ id }: { id: string | null }) {
         </label>
         <label class="field">
           <span>Description</span>
-          <textarea class="input" rows={2} value={work.description} placeholder="What is it for?" onInput={(e) => patch({ description: e.currentTarget.value })} />
+          <textarea class="input" rows={2} value={work.description} placeholder="Optional" onInput={(e) => patch({ description: e.currentTarget.value })} />
         </label>
         {!current && <Help />}
       </div>
@@ -203,23 +204,22 @@ function TextPane({ text, parsed, ftp, active, onInput }: { text: string; parsed
 
 function Help() {
   return (
-    <div class="help">
-      <p class="soft">Tap a block in the profile to adjust it, or type. One step per line:</p>
-      <dl>
+    <Fold title="How to write steps">
+      <dl class="help">
         <dt>10m 45-70%</dt>
-        <dd>a ramp, in percent of FTP</dd>
+        <dd>ramp, in % of FTP</dd>
         <dt>5x 3m 105%, 2m 55%</dt>
-        <dd>five rounds of work and rest</dd>
+        <dd>5 rounds</dd>
         <dt>3x (8x (30s 120%, 30s 50%), 4m 50%)</dt>
-        <dd>three sets, with a longer rest after each</dd>
+        <dd>3 sets</dd>
         <dt>90s 200w @95 "Fast legs"</dt>
-        <dd>watts, a cadence and a message</dd>
+        <dd>watts, cadence, message</dd>
         <dt>20m z2</dt>
-        <dd>the middle of a zone</dd>
+        <dd>zone</dd>
         <dt>5m free</dt>
         <dd>no target</dd>
       </dl>
-    </div>
+    </Fold>
   );
 }
 
@@ -259,7 +259,7 @@ function Inspector({ program, segment, apply, count, onClose }: { program: Progr
       <div class="inspector-head">
         <i class="swatch" />
         <h2>
-          Step {segment.index + 1} of {count}
+          Step {segment.index + 1}/{count}
         </h2>
         <button type="button" class="icon-btn" aria-label="Close" onClick={onClose}>
           <IconClose />
@@ -296,7 +296,7 @@ function Inspector({ program, segment, apply, count, onClose }: { program: Progr
       {repeat && <Stepper label="Rounds" value={`${repeat.count}x`} onStep={(d) => apply(replaceNode(program, repeat, { ...repeat, count: Math.min(99, Math.max(1, repeat.count + d)) }))} />}
       <label class="field">
         <span>Message</span>
-        <input class="input" value={step.note ?? ''} maxLength={90} placeholder="Shown when the step begins" onChange={(e) => set({ note: e.currentTarget.value.replace(/["“”]/g, "'").trim() || undefined } as Partial<Step>)} />
+        <input class="input" value={step.note ?? ''} maxLength={90} placeholder="Shown for 20 s" onChange={(e) => set({ note: e.currentTarget.value.replace(/["“”]/g, "'").trim() || undefined } as Partial<Step>)} />
       </label>
       <div class="actions">
         <button type="button" class="icon-btn" aria-label="Move earlier" onClick={() => apply(moveNode(program, step, -1), segment.index)}>

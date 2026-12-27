@@ -29,13 +29,13 @@ const RACE_SPRINT = [[4, 5, 3], [4, 6, 3], [3, 8, 3], [4, 8, 3], [3, 10, 3], [2,
 const SMALL: Record<Exclude<Family, 'micro' | 'overunder'>, readonly [number, number, number]> = { tempo: [2, 7, 2], sweetspot: [2, 7, 2], threshold: [2, 6, 3], vo2: [4, 2, 2], race: [2, 7, 2] };
 
 const WHY: Record<Family, string> = {
-  tempo: 'A firm, steady effort that makes long rides easier.',
-  sweetspot: 'Just below threshold: a lot of training for little fatigue.',
-  threshold: 'Raises the power you can hold for the better part of an hour.',
-  vo2: 'Raises your ceiling: how much oxygen your legs can use.',
-  micro: 'Half a minute hard, a quarter easy. Adds up to a lot of time near your ceiling.',
-  overunder: 'Teaches your legs to recover while you keep working.',
-  race: 'The effort of the day itself, so that it feels familiar.',
+  tempo: 'Stamina',
+  sweetspot: 'Stamina near threshold',
+  threshold: 'Raises your FTP',
+  vo2: 'Raises your VO2 max',
+  micro: 'Raises your VO2 max',
+  overunder: 'Recover under load',
+  race: 'Race effort',
 };
 
 const min = (m: number) => durationText(m * 60);
@@ -81,7 +81,7 @@ function compose(name: string, main: string[], mainMinutes: number, minutes: num
     name,
     effort: o.effort,
     why: o.why,
-    text: [`${min(warm)} 45-75%`, ...(o.primer ? [PRIMER] : []), ...main, ...(easy ? [`${min(easy)} 65% @88 "Easy riding to finish"`] : []), `${min(cool)} 55-40%`].join('\n'),
+    text: [`${min(warm)} 45-75%`, ...(o.primer ? [PRIMER] : []), ...main, ...(easy ? [`${min(easy)} 65% @88`] : []), `${min(cool)} 55-40%`].join('\n'),
   });
 }
 
@@ -116,7 +116,7 @@ export function hardRide({ family, level, most, goal }: HardOptions): Ride {
     const room = most - WARM - COOL - 4;
     const [sets, reps] = pick(OVERUNDER, level, room, ([s, r]) => s! * (r! * 3 + 5)) as [number, number];
     const length = sets * (reps * 3 + 5);
-    return compose(`Over-unders ${sets} x ${reps * 3}`, [`${sets}x (${reps}x (2m 92% "Just under", 1m 107% "Over the line"), 5m 50%)`], length, length + WARM + COOL + 4, { primer: true, effort: 7, why });
+    return compose(`Over-unders ${sets} x ${reps * 3}`, [`${sets}x (${reps}x (2m 92%, 1m 107%), 5m 50%)`], length, length + WARM + COOL + 4, { primer: true, effort: 7, why });
   }
   const race = goal.race.percent;
   const list: readonly (readonly number[])[] =
@@ -137,7 +137,7 @@ export function hardRide({ family, level, most, goal }: HardOptions): Ride {
   const [reps, work, rest, percent] = set;
   const length = reps * (work + rest);
   const label = { tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Threshold', vo2: 'VO2 max', race: 'Race pace' }[family];
-  const cue = { tempo: '@88 "Settle into a rhythm"', sweetspot: '@90 "Smooth circles"', threshold: '@92 "Hold the line"', vo2: '@98 "Fast legs, big breaths"', race: '@88 "Hold your race position"' }[family];
+  const cue = { tempo: '@88', sweetspot: '@90', threshold: '@92', vo2: '@98', race: '@88' }[family];
   const effort = { tempo: 6, sweetspot: 6, threshold: 7, vo2: 8, race: race >= 87 ? 7 : 5 }[family];
   return compose(`${label} ${reps} x ${work}`, [`${reps}x ${min(work)} ${percent}% ${cue}, ${min(rest)} ${family === 'race' && race < 87 ? 58 : 50}%`], length, length + WARM + COOL + (primer ? 4 : 0), { primer, effort, why });
 }
@@ -148,7 +148,7 @@ const EASY: Record<StyleId, number> = { steady: 66, polarized: 61, compact: 68 }
 /** Steady riding, in a few flavours so that weeks don't look the same. */
 export function easyRide(minutes: number, turn: number, style: StyleId): Ride {
   const p = EASY[style];
-  const why = 'Easy enough to talk. This is where most of your endurance comes from.';
+  const why = 'Talking pace';
   const m = Math.max(20, Math.round(minutes));
   const warm = m >= 60 ? 10 : 6;
   const cool = m >= 60 ? 8 : 5;
@@ -158,13 +158,13 @@ export function easyRide(minutes: number, turn: number, style: StyleId): Ride {
   let name = 'Endurance';
   if (flavour === 1) {
     const n = Math.floor(body / 12);
-    main = [`${n}x 10m ${p}% @85, 2m ${p}% @105 "Spin it up, same power"`, ...(body - n * 12 ? [`${min(body - n * 12)} ${p - 1}%`] : [])];
+    main = [`${n}x 10m ${p}% @85, 2m ${p}% @105 "Fast legs"`, ...(body - n * 12 ? [`${min(body - n * 12)} ${p - 1}%`] : [])];
     name = 'Endurance, fast legs';
   } else if (flavour === 2) {
     const third = Math.floor(body / 3);
-    main = [`${min(third)} ${p - 4}% @85`, `${min(third)} ${p}% @88`, `${min(body - 2 * third)} ${p + 5}% @90 "A touch stronger, still easy"`];
+    main = [`${min(third)} ${p - 4}% @85`, `${min(third)} ${p}% @88`, `${min(body - 2 * third)} ${p + 5}% @90`];
     name = 'Endurance, building';
-  } else main = [`${min(body)} ${p}% @88 "Relax your shoulders"`];
+  } else main = [`${min(body)} ${p}% @88`];
   return finish({ name, effort: 3, why, text: [`${min(warm)} 45-65%`, ...main, `${min(cool)} 60-45%`].join('\n') });
 }
 
@@ -172,8 +172,8 @@ export const recoveryRide = (minutes: number): Ride =>
   finish({
     name: 'Easy spin',
     effort: 2,
-    why: 'Light pedalling helps you recover. It should feel like nothing.',
-    text: [`5m 40-50%`, `${min(Math.max(10, Math.round(minutes) - 10))} 52% @90 "Light on the pedals"`, `5m 50-40%`].join('\n'),
+    why: 'Recovery',
+    text: [`5m 40-50%`, `${min(Math.max(10, Math.round(minutes) - 10))} 52% @90`, `5m 50-40%`].join('\n'),
   });
 
 /** The long ride of the week. Closer to the event, blocks at race effort move in. */
@@ -193,16 +193,16 @@ export function longRide(minutes: number, phase: Phase, goal: Goal, style: Style
   const reps = Math.min(5, Math.round((body * share) / block));
   const percent = steady ? race : 85;
   if (reps > 0 && body - reps * (block + 10) >= 10) {
-    lines.push(`${reps}x ${min(block)} ${percent}% @88 "${steady ? 'Race effort. Eat and drink like on the day' : 'Firm and steady'}", 10m 60%`);
+    lines.push(`${reps}x ${min(block)} ${percent}% @88${steady ? ' "Race effort, eat and drink"' : ''}, 10m 60%`);
     body -= reps * (block + 10);
   }
   const n = Math.floor(body / 30);
-  if (n > 0) lines.push(`${n > 1 ? `${n}x ` : ''}25m ${p}% @88 "Drink something", 5m 55% "Stand up, stretch"`);
+  if (n > 0) lines.push(`${n > 1 ? `${n}x ` : ''}25m ${p}% @88 "Drink", 5m 55% "Stand up"`);
   if (body - n * 30 > 0) lines.push(`${min(body - n * 30)} ${p}%`);
   return finish({
     name: reps === 0 ? 'Long ride' : steady ? 'Long ride with race effort' : 'Long ride with tempo',
     effort: reps > 0 ? 5 : 4,
-    why: reps > 0 ? 'Endurance with blocks at race effort: the most specific training there is.' : 'Builds the endurance everything else stands on.',
+    why: 'Endurance',
     text: [`${min(warm)} 45-65%`, ...lines, `${min(cool)} 60-45%`].join('\n'),
   });
 }
@@ -214,7 +214,7 @@ export function openers(minutes: number): Ride {
   return finish({
     name: 'Openers',
     effort: 3,
-    why: 'Wakes up your legs for tomorrow without tiring them.',
+    why: 'Wakes up your legs',
     text: [`${min(m - reps * 3 - 4)} 45-65%`, `${reps}x 1m 100% @95, 2m 50%`, `4m 50-40%`].join('\n'),
   });
 }
@@ -228,7 +228,7 @@ export function sharpener(minutes: number, goal: Goal): Ride {
   return finish({
     name: `Race pace ${reps} x 4`,
     effort: 5,
-    why: 'Keeps the feeling for the effort. You lose fatigue this week, not fitness.',
+    why: 'Stay sharp, lose fatigue',
     text: [`${min(m - reps * 7 - cool)} 45-70%`, `${reps}x 4m ${p}% @90, 3m 50%`, `${min(cool)} 50-40%`].join('\n'),
   });
 }
@@ -236,5 +236,5 @@ export function sharpener(minutes: number, goal: Goal): Ride {
 /** The ramp test from the library. */
 export function ftpTest(): Ride {
   const w = LIBRARY.find((x) => x.id === 'ftp-ramp')!;
-  return { name: w.name, minutes: 25, load: 30, effort: 9, zone: 5, easy: 10, why: 'Shows where you stand. Derny sets your FTP from it, and all rides after it follow.', text: w.text, test: 'ramp' };
+  return { name: w.name, minutes: 25, load: 30, effort: 9, zone: 5, easy: 10, why: 'Sets your FTP', text: w.text, test: 'ramp' };
 }

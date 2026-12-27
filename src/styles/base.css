@@ -347,6 +347,14 @@ svg {
   flex-wrap: wrap;
   gap: 10px;
 }
+@media (max-width: 480px) {
+  .actions {
+    gap: 8px;
+  }
+  .actions > .btn {
+    padding-inline: 17px;
+  }
+}
 
 /* ---------- forms ---------- */
 
@@ -524,7 +532,7 @@ input::-webkit-inner-spin-button {
   background: var(--bank);
 }
 .notice > p {
-  flex: 1 1 260px;
+  flex: 1 1 160px;
 }
 
 @media (prefers-reduced-motion: reduce) {

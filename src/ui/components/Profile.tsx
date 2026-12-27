@@ -16,7 +16,7 @@ const wattsOf = (s: Segment, ftp: number) => {
   const a = targetWatts(s.load, 0, ftp);
   const b = targetWatts(s.load, 1, ftp);
   if (a === null || b === null) return '';
-  return a === b ? `${Math.round(a)} W` : `${Math.round(a)} to ${Math.round(b)} W`;
+  return a === b ? `${Math.round(a)} W` : `${Math.round(a)}–${Math.round(b)} W`;
 };
 
 interface Props {
@@ -82,6 +82,9 @@ export function Profile({ segments, ftp, height = 190, selected = null, onSelect
               );
             })}
             <line x1={0} x2={width} y1={y(100)} y2={y(100)} stroke="var(--redline)" stroke-width="1.5" pointer-events="none" />
+            <text x={width} y={y(100) - 6} class="axis axis-halo" text-anchor="end" pointer-events="none">
+              FTP {ftp}
+            </text>
             <line x1={0} x2={width} y1={plot + 0.5} y2={plot + 0.5} stroke="var(--seam)" />
             {ticks.map((t) => (
               <text key={t} x={Math.min(width - 2, x(t))} y={height - 7} class="axis" text-anchor={t === 0 ? 'start' : x(t) > width - 16 ? 'end' : 'middle'}>
@@ -92,13 +95,10 @@ export function Profile({ segments, ftp, height = 190, selected = null, onSelect
         )}
       </div>
       <figcaption class="small soft">
-        {info ? (
+        {info && (
           <>
-            <b class="ink-chalk">{describeStep(info.step)}</b> {info.load.unit !== 'free' && wattsOf(info, ftp)}, starts at {clock(info.start)}
-            {info.note && <>, “{info.note}”</>}
+            <b class="ink-chalk">{describeStep(info.step)}</b> {info.load.unit !== 'free' && wattsOf(info, ftp)}, from {clock(info.start)}
           </>
-        ) : (
-          <>The red line is your FTP, {ftp} W.</>
         )}
       </figcaption>
     </figure>

@@ -102,9 +102,9 @@ export function lapPath(t: Track, out: number): string {
   return `M${t.samples(0, 1).map((u) => fmt(t.point(u, out))).join('L')}Z`;
 }
 
-/** An open line through positions along the lap. */
-export function linePath(t: Track, points: { u: number; out: number }[]): string {
-  return points.length ? `M${points.map((p) => fmt(t.point(p.u, p.out))).join('L')}` : '';
+/** A line along the lap. Where two points are further apart than `gap`, something was skipped, and the line starts anew. */
+export function linePath(t: Track, points: { u: number; out: number }[], gap = Infinity): string {
+  return points.map((p, i) => `${i && p.u - points[i - 1]!.u <= gap ? 'L' : 'M'}${fmt(t.point(p.u, p.out))}`).join('');
 }
 
 /** Percent of FTP that reaches the outer edge of the band. */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { hm, spell } from '../../src/lib/span';
 import { clock, day, hours, year } from '../../src/ui/format';
 
 describe('Numbers and days in words', () => {
@@ -6,8 +7,12 @@ describe('Numbers and days in words', () => {
     expect(clock(252)).toBe('4:12');
     expect(clock(3765)).toBe('1:02:45');
     expect(hours(45 * 60)).toBe('45 min');
-    expect(hours(11520)).toBe('3 h 12 min');
+    expect(hours(75 * 60)).toBe('75 min');
+    expect(hours(11520)).toBe('3:12 h');
     expect(hours(7200)).toBe('2 h');
+    expect(spell(99.6)).toBe('1:40 h');
+    expect(hm(55)).toBe('0:55');
+    expect(hm(284.4)).toBe('4:44');
   });
 
   it('adds the year only where a day could be mistaken for a closer one', () => {

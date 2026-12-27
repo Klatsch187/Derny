@@ -73,7 +73,7 @@ export function Velodrome({ segments, ftp, width, height: h, band, margin = 8, a
         ))}
         {!plain && <path class="velo-red" d={red} opacity={0.9} />}
         <line x1={start[0][0]} y1={start[0][1]} x2={start[1][0]} y2={start[1][1]} stroke="var(--chalk)" stroke-width="3" />
-        {trail && trail.length > 1 && <path class="velo-trail" d={linePath(track, trail.map((p) => ({ u: p.u, out: height(p.percent, band) })))} />}
+        {trail && trail.length > 1 && <path class="velo-trail" d={linePath(track, trail.map((p) => ({ u: p.u, out: height(p.percent, band) })), at === null ? undefined : 0.02)} />}
         {rider && <circle cx={rider[0]} cy={rider[1]} r={Math.max(6, band * 0.22)} fill="var(--chalk)" stroke="var(--asphalt)" stroke-width="3.5" />}
       </svg>
       <Infield inset={inset + 5} zone={zone} tone={tone} flood={flood} rider={rider} width={width} height={h}>

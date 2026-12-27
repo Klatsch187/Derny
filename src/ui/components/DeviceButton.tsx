@@ -23,10 +23,9 @@ export function DeviceButton() {
         <Sheet title="Devices" onClose={() => setOpen(false)}>
           <Devices />
           {!usingDemo.value && t === 'off' && (
-            <p class="small soft">
-              Nothing at hand?{' '}
+            <p class="small">
               <button class="link" onClick={startDemo}>
-                Use the demo trainer
+                Demo trainer
               </button>
             </p>
           )}

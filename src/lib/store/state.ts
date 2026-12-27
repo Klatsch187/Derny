@@ -37,8 +37,11 @@ export const form = computed(() =>
 /** Rides from the plan are workouts too. Their ids start with this. */
 export const PLANNED = 'plan:';
 
+/** Pep talk in the rides of plans from before version 1.7. */
+const CHATTER = / "(?:A touch stronger, still easy|Easy riding to finish|Fast legs, big breaths|Firm and steady|Hold the line|Hold your race position|Just under|Light on the pedals|Over the line|Relax your shoulders|Settle into a rhythm|Smooth circles)"/g;
+
 export function plannedWorkout(s: Session): Workout {
-  return { id: PLANNED + s.id, name: s.name, description: s.why, text: s.text ?? '', builtin: true, ...(s.test ? { test: s.test } : {}), createdAt: 0, updatedAt: 0 };
+  return { id: PLANNED + s.id, name: s.name, description: s.why, text: (s.text ?? '').replace(CHATTER, ''), builtin: true, ...(s.test ? { test: s.test } : {}), createdAt: 0, updatedAt: 0 };
 }
 
 export function findWorkout(id: string): Workout | null {

@@ -69,11 +69,11 @@ export function LogSheet({
                   </button>
                 ))}
               </div>
-              <small class="small soft">{muscles === 'legs' ? 'Also if only part of it was for the legs. It adds to your load.' : 'It hardly tires the legs, so it has no load.'}</small>
+              <small class="small soft">{muscles === 'legs' ? 'Full body counts as legs' : 'No load'}</small>
             </div>
           )}
           <label class="field">
-            <span>Name, if you like</span>
+            <span>Name</span>
             <input class="input" value={name} maxLength={60} placeholder={usual} onInput={(e) => setName(e.currentTarget.value)} />
           </label>
         </>
@@ -86,15 +86,15 @@ export function LogSheet({
         </label>
       </div>
       <div class="field">
-        <span>How hard was it?</span>
+        <span>Effort</span>
         <EffortPicker value={effort || undefined} onPick={setEffort} />
       </div>
       <button class="btn btn-main" disabled={!minutes || !effort} onClick={save}>
-        {s && !a ? 'Mark as done' : 'Save'}
+        Save
       </button>
       {from && s && (
         <button class="link small" onClick={() => setOther(true)}>
-          It was something else
+          Something else
         </button>
       )}
       {onDelete && (
@@ -129,7 +129,7 @@ export function MoveSheet({ session: s, onClose }: { session: Session; onClose()
             <li key={d}>
               <button disabled={here} onClick={() => to(d)}>
                 <b>{d === today ? 'Today' : day(d)}</b>
-                <span class="soft">{here ? 'It is here now' : others.length ? others.map((x) => x.name).join(' and ') : 'Free'}</span>
+                <span class="soft">{here ? 'now' : others.length ? others.map((x) => x.name).join(', ') : 'free'}</span>
               </button>
             </li>
           );

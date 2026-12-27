@@ -9,9 +9,11 @@ import { LIBRARY } from '../../lib/workout/library';
 import { tryParse } from '../../lib/workout/parse';
 import { planStats } from '../../lib/workout/plan';
 import type { Workout } from '../../lib/workout/types';
+import { hm } from '../../lib/span';
+import { Facts } from '../components/Facts';
 import { Name } from '../components/Name';
 import { Velodrome } from '../components/Velodrome';
-import { clock, date, day, hours, minutes, one, signed } from '../format';
+import { clock, day, hours, one, signed } from '../format';
 import { useKeys, useSize } from '../hooks';
 import { IconLeft, IconRight } from '../icons';
 import { go, href } from '../router';
@@ -36,16 +38,20 @@ export function Home() {
       {plan.value && <TiredToday p={plan.value} today={todayKey()} />}
       {!profile.value.set && (
         <div class="notice">
-          <p>Workouts scale to your FTP, the power you can hold for the better part of an hour. Right now Derny assumes 200 W.</p>
+          <p>
+            <b>FTP {profile.value.ftp} W</b> is a guess
+          </p>
           <button class="btn btn-main btn-small" onClick={() => setAsking(true)}>
-            Set your numbers
+            Set yours
           </button>
         </div>
       )}
       <NextRide />
       {phoneBrowser() && prefs.value.appHint && (
         <div class="notice">
-          <p>Derny is also an app for your phone. It finds your KICKR by itself and keeps riding while you use other apps.</p>
+          <p>
+            <b>Derny for Android</b>
+          </p>
           <div class="actions">
             <a class="btn btn-main btn-small" href={APK}>
               Download
@@ -73,7 +79,7 @@ function Interrupted() {
   return (
     <div class="notice">
       <p>
-        <b>{d.workout.name}</b> was cut off after {clock(ridden)}. You can pick it up where it stopped.
+        <b>{d.workout.name}</b>, stopped at {clock(ridden)}
       </p>
       <div class="actions">
         <button
@@ -93,7 +99,7 @@ function Interrupted() {
             if (id) go(`/history/${id}`);
           }}
         >
-          Save as it is
+          Save
         </button>
         <button class="link small" onClick={() => void dropDraft().then(() => toast('Ride discarded'))}>
           Discard
@@ -155,12 +161,12 @@ function NextRide() {
             <IconLeft />
           </button>
           <div class="next-body">
-            {planned && <p class="next-for">Today in your plan</p>}
+            {planned && <p class="next-for">Today</p>}
             <a class="next-name" href={href(planned ? `/plan/${workout.id.slice(PLANNED.length)}` : `/workouts/${workout.id}`)}>
               <Name>{workout.name}</Name>
             </a>
             <p class="next-meta">
-              <span>{minutes(stats.seconds)}</span>
+              <span>{hours(stats.seconds)}</span>
               <span>load {Math.round(stats.load)}</span>
             </p>
             <button class="btn btn-ink next-go" onClick={() => startWorkout(workout)}>
@@ -211,13 +217,12 @@ function ThisWeek() {
   const tall = (v: number) => `${Math.max(v ? 8 : 0, (v / top) * 64)}px`;
   const f = form.value.at(-1);
   const enough = form.value.length >= 14;
-  const tapering = p?.weeks.find((w) => w.start === monday)?.phase === 'taper';
   return (
     <section class="panel">
       <h2>This week</h2>
       <ol class="week">
         {days.map((d) => (
-          <li key={d.key} data-today={d.key === today ? '' : undefined} aria-label={`${d.name}: ${d.load ? `load ${d.load}${d.seconds ? `, ${minutes(d.seconds)}` : ''}` : 'nothing done'}${d.plan ? `, planned load ${d.plan}` : ''}`}>
+          <li key={d.key} data-today={d.key === today ? '' : undefined} aria-label={`${d.name}: ${d.load ? `load ${d.load}${d.seconds ? `, ${hours(d.seconds)}` : ''}` : 'nothing done'}${d.plan ? `, planned load ${d.plan}` : ''}`}>
             <span class="week-load num">{d.load || ''}</span>
             <span class="week-bars" style={{ height: tall(Math.max(d.load, d.plan)) }}>
               {d.plan > 0 && <i class="week-plan" style={{ height: tall(d.plan), background: `var(--z${d.planZone})` }} />}
@@ -227,10 +232,13 @@ function ThisWeek() {
           </li>
         ))}
       </ol>
-      <p class="soft">
-        {aim ? (seconds ? `${hours(seconds)} of ${hours(aim)} done, load ${load}.` : `${hours(aim)} planned.`) : seconds ? `${hours(seconds)} done, load ${load}.` : 'Nothing done yet.'}
-        {f && enough && ` Form\u00a0${signed(Math.round(f.form))}: ${tapering && f.form > 5 ? 'rested, just as planned' : formWords(f.form)}.`}
-      </p>
+      <Facts
+        list={[
+          [hm(seconds / 60), aim ? `of ${hm(aim / 60)} h` : 'h'],
+          [load, 'load'],
+          [f && enough && signed(Math.round(f.form)), `form, ${f ? formWord(f.form) : ''}`],
+        ]}
+      />
     </section>
   );
 }
@@ -243,8 +251,7 @@ function Planned() {
     if (!prefs.value.planHint) return null;
     return (
       <section class="panel">
-        <h2>Training for something?</h2>
-        <p class="soft">Tell Derny your goal and how much time you have, and it plans your weeks: rides, runs, swims and rest.</p>
+        <h2>Training plan</h2>
         <div class="actions panel-actions">
           <a class="btn btn-small" href={href('/plan')}>
             Make a plan
@@ -263,62 +270,42 @@ function Planned() {
   if (!all.length && !next) return null;
   return (
     <section class="panel">
-      <h2>{list.length ? 'Today' : all.length || today < p.sessions[0]!.date ? 'Next in your plan' : 'Day off'}</h2>
+      {list.length > 0 && <h2>Today</h2>}
       {list.map((s) => (
         <SessionRow key={s.id} s={s} today={today} />
       ))}
-      <p class="soft">
-        {next && `${list.length || (!all.length && today >= p.sessions[0]!.date) ? 'Next: ' : ''}${next.name}, ${next.date === addDays(today, 1) ? 'tomorrow' : day(next.date)}. `}
-        <a href={href('/plan')}>See your week</a>
-      </p>
+      {next && (
+        <>
+          <h2>{next.date === addDays(today, 1) ? 'Tomorrow' : day(next.date)}</h2>
+          <SessionRow s={next} today={today} />
+        </>
+      )}
     </section>
   );
 }
 
 /** The usual reading of form (fitness minus fatigue). */
-export function formWords(v: number): string {
-  if (v > 20) return 'very fresh, maybe too little training';
-  if (v > 5) return 'fresh';
-  if (v >= -10) return 'balanced';
-  if (v >= -30) return 'building, carrying some fatigue';
-  return 'very tired, plan some easy days';
-}
+export const formWord = (v: number) => (v > 5 ? 'fresh' : v >= -10 ? 'balanced' : v >= -30 ? 'building' : 'very tired');
 
+/** The newest numbers of the body, once there are any. */
 function Body() {
   const list = body.value;
-  const last = (k: 'hrv' | 'restingHr' | 'weight') => list.findLast((b) => b[k] !== undefined);
+  if (!list.length) return null;
+  const last = (k: 'hrv' | 'restingHr' | 'weight') => list.findLast((b) => b[k] !== undefined)?.[k];
   const hrv = last('hrv');
-  const rest = last('restingHr');
   const weight = last('weight');
-  const newest = list.at(-1);
   return (
     <section class="panel">
-      <h2>Body</h2>
-      {newest ? (
-        <>
-          <dl class="trio">
-            <div>
-              <dd class="num">{hrv ? Math.round(hrv.hrv!) : '–'}</dd>
-              <dt>HRV, ms</dt>
-            </div>
-            <div>
-              <dd class="num">{rest ? rest.restingHr : '–'}</dd>
-              <dt>resting bpm</dt>
-            </div>
-            <div>
-              <dd class="num">{weight ? one(weight.weight!) : '–'}</dd>
-              <dt>kg</dt>
-            </div>
-          </dl>
-          <p class="soft">
-            Last logged {date(newest.date)}. <a href={href('/fitness/body')}>See your trends</a>
-          </p>
-        </>
-      ) : (
-        <p class="soft">
-          Weight, resting heart rate and HRV show how you handle the training. <a href={href('/fitness/body')}>Log your first numbers</a>
-        </p>
-      )}
+      <h2>
+        <a href={href('/fitness/body')}>Body</a>
+      </h2>
+      <Facts
+        list={[
+          [hrv && Math.round(hrv), 'HRV, ms'],
+          [last('restingHr'), 'resting bpm'],
+          [weight && one(weight), 'kg'],
+        ]}
+      />
     </section>
   );
 }

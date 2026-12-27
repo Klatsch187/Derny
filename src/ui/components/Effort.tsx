@@ -1,7 +1,7 @@
-export const EFFORT = ['', 'nothing', 'very easy', 'easy', 'moderate', 'somewhat hard', 'hard', 'hard', 'very hard', 'very hard', 'everything I had'];
+export const EFFORT = ['', 'nothing', 'very easy', 'easy', 'moderate', 'somewhat hard', 'hard', 'hard', 'very hard', 'very hard', 'all out'];
 
 /** How hard it felt, from 1 to 10. */
-export function EffortPicker({ value, onPick, hint = 'Pick a number, 10 is everything you had.' }: { value: number | undefined; onPick(n: number): void; hint?: string }) {
+export function EffortPicker({ value, onPick }: { value: number | undefined; onPick(n: number): void }) {
   return (
     <>
       <div class="effort" role="group" aria-label="Effort from 1 to 10">
@@ -11,7 +11,16 @@ export function EffortPicker({ value, onPick, hint = 'Pick a number, 10 is every
           </button>
         ))}
       </div>
-      <p class="soft">{value ? `${value} of 10: ${EFFORT[value]}` : hint}</p>
+      <p class="effort-ends small soft">
+        {value ? (
+          EFFORT[value]
+        ) : (
+          <>
+            <span>easy</span>
+            <span>all out</span>
+          </>
+        )}
+      </p>
     </>
   );
 }

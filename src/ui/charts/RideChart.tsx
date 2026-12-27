@@ -54,9 +54,9 @@ export function RideChart({ streams, laps, summary, ftp }: { streams: Streams; l
   const times = Array.from({ length: Math.floor(n / step) + 1 }, (_, i) => i * step);
   const cx = at === null ? null : ((at + 0.5) / cols) * width;
   const readout: Record<Panel['key'], string> = {
-    power: at === null ? `average ${summary.power}` : `${Math.round(bins.power[at] ?? 0)}${bins.target[at] ? `, target ${Math.round(bins.target[at]!)}` : ''}`,
-    heart: at === null ? `average ${summary.heart ?? '–'}, highest ${summary.maxHeart ?? '–'}` : `${bins.heart[at] === null ? '–' : Math.round(bins.heart[at]!)}`,
-    cadence: at === null ? `average ${summary.cadence ?? '–'}` : `${bins.cadence[at] === null ? '–' : Math.round(bins.cadence[at]!)}`,
+    power: at === null ? `${summary.power}` : `${Math.round(bins.power[at] ?? 0)}${bins.target[at] ? ` of ${Math.round(bins.target[at]!)}` : ''}`,
+    heart: at === null ? `${summary.heart ?? '–'}` : `${bins.heart[at] === null ? '–' : Math.round(bins.heart[at]!)}`,
+    cadence: at === null ? `${summary.cadence ?? '–'}` : `${bins.cadence[at] === null ? '–' : Math.round(bins.cadence[at]!)}`,
   };
 
   return (

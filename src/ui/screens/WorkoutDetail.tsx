@@ -8,11 +8,12 @@ import { describeStep, exportZwo } from '../../lib/workout/files';
 import { tryParse } from '../../lib/workout/parse';
 import { planStats, segmentZone, targetWatts } from '../../lib/workout/plan';
 import type { Node, Range, Segment, Step } from '../../lib/workout/types';
+import { Facts } from '../components/Facts';
 import { Name } from '../components/Name';
 import { Profile } from '../components/Profile';
 import { Velodrome } from '../components/Velodrome';
 import { ZoneBars } from '../components/ZoneBars';
-import { minutes } from '../format';
+import { hours } from '../format';
 import { useSize } from '../hooks';
 import { go, href } from '../router';
 import { toast } from '../toast';
@@ -29,7 +30,7 @@ export function WorkoutDetail({ id }: { id: string }) {
       <div class="stack">
         <h1>This workout is gone</h1>
         <p>
-          <a href={href('/workouts')}>Back to all workouts</a>
+          <a href={href('/workouts')}>Workouts</a>
         </p>
       </div>
     );
@@ -42,7 +43,7 @@ export function WorkoutDetail({ id }: { id: string }) {
     toast(`Deleted ${w.name}`, { label: 'Undo', run: () => void restoreWorkout(w) });
   };
   const copy = async () => {
-    const c = await saveWorkout({ name: `${w.name} (my version)`, description: w.description, text: w.text });
+    const c = await saveWorkout({ name: `${w.name} (mine)`, description: w.description, text: w.text });
     go(`/workouts/${c.id}/edit`);
   };
 
@@ -57,7 +58,7 @@ export function WorkoutDetail({ id }: { id: string }) {
                   <Name>{w.name}</Name>
                 </h1>
                 <p class="next-meta">
-                  <span>{minutes(stats.seconds)}</span>
+                  <span>{hours(stats.seconds)}</span>
                   <span>load {Math.round(stats.load)}</span>
                 </p>
                 <button class="btn btn-ink next-go" onClick={() => startWorkout(w)}>
@@ -76,10 +77,19 @@ export function WorkoutDetail({ id }: { id: string }) {
           </p>
         )}
         {w.description && <p>{w.description}</p>}
+        {stats && (
+          <Facts
+            list={[
+              [Math.round(stats.np), 'W normalized'],
+              [`${Math.round(stats.intensity * 100)}%`, 'of FTP'],
+              [Math.round(stats.kcal), 'kcal'],
+            ]}
+          />
+        )}
         <div class="actions">
           {w.builtin ? (
             <button class="btn" onClick={() => void copy()}>
-              Copy and edit
+              Edit a copy
             </button>
           ) : (
             <a class="btn" href={href(`/workouts/${w.id}/edit`)}>
@@ -87,7 +97,7 @@ export function WorkoutDetail({ id }: { id: string }) {
             </a>
           )}
           <button class="btn btn-line" onClick={() => saveFile(`${slug(w.name)}.zwo`, exportZwo(w.name, w.description, w.text, ftp), 'application/xml')}>
-            Export .zwo
+            .zwo
           </button>
           {!w.builtin && (
             <button class="btn btn-line" onClick={() => void remove()}>
@@ -95,37 +105,21 @@ export function WorkoutDetail({ id }: { id: string }) {
             </button>
           )}
         </div>
-        {stats && (
-          <dl class="trio">
-            <div>
-              <dd class="num">{Math.round(stats.np)}</dd>
-              <dt>W normalized</dt>
-            </div>
-            <div>
-              <dd class="num">{Math.round(stats.intensity * 100)}%</dd>
-              <dt>of FTP</dt>
-            </div>
-            <div>
-              <dd class="num">{Math.round(stats.kcal)}</dd>
-              <dt>kcal</dt>
-            </div>
-          </dl>
-        )}
       </div>
 
       {stats && (
         <>
           <section class="detail-wide">
-            <h2>Profile</h2>
+            <h2 class="sr">Profile</h2>
             <Profile segments={segments} ftp={ftp} />
           </section>
           <section>
-            <h2>Step by step</h2>
+            <h2>Steps</h2>
             <Steps lines={program!.lines.flatMap((l) => (l.kind === 'seq' ? [l.items] : []))} segments={segments} ftp={ftp} ours={!!w.builtin} />
           </section>
           <section>
-            <h2>Time in zones</h2>
-            <ZoneBars seconds={stats.zoneSeconds} label={(z) => POWER_ZONES[z - 1]!.name} range={(z) => rangeText(z, ftp)} />
+            <h2>Zones</h2>
+            <ZoneBars seconds={stats.zoneSeconds} label={(z) => POWER_ZONES[z - 1]!.name} />
           </section>
         </>
       )}
@@ -135,8 +129,8 @@ export function WorkoutDetail({ id }: { id: string }) {
 
 export function rangeText(z: number, ftp: number): string {
   const [low, high] = powerZoneRange(z, ftp);
-  if (high === null) return `over ${low - 1} W`;
-  return low === 0 ? `up to ${high} W` : `${low} to ${high} W`;
+  if (high === null) return `${low}+ W`;
+  return `${low}–${high} W`;
 }
 
 /** `ours` for Derny's own workouts, whose cadences move along with the rider's. */
@@ -151,14 +145,14 @@ export function Steps({ lines, segments, ftp, ours }: { lines: Node[][]; segment
   const render = (n: Node, i: number) =>
     n.kind === 'repeat' ? (
       <li key={i} class="step-group">
-        <b>{n.count} times</b>
+        <b>{n.count}x</b>
         <ol class="steps">{n.items.map(render)}</ol>
       </li>
     ) : (
       <li key={i} class="step" style={{ '--c': `var(--z${zone.get(n) ?? 0})` }}>
         <span>
           {describeStep(n)}
-          {aim.has(n) && `, ${aim.get(n)!.from} to ${aim.get(n)!.to} rpm`}
+          {aim.has(n) && `, ${aim.get(n)!.from}–${aim.get(n)!.to} rpm`}
           {n.note && <i>{n.note}</i>}
         </span>
         {n.load.unit === 'ftp' && <span class="soft tnum">{watts(n, ftp)}</span>}
@@ -170,5 +164,5 @@ export function Steps({ lines, segments, ftp, ours }: { lines: Node[][]; segment
 const watts = (s: Step, ftp: number) => {
   const a = Math.round(targetWatts(s.load, 0, ftp)!);
   const b = Math.round(targetWatts(s.load, 1, ftp)!);
-  return a === b ? `${a} W` : `${a} to ${b} W`;
+  return a === b ? `${a} W` : `${a}–${b} W`;
 };

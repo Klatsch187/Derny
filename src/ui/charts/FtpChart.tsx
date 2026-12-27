@@ -40,12 +40,11 @@ export function FtpChart({ lessons, tests }: { lessons: Lesson[]; tests: Set<str
   return (
     <div class="chart">
       <div class="chart-head">
-        <h3>How your FTP has moved</h3>
+        <h3>FTP</h3>
         <p class="chart-now">
-          <b class="num">{Math.round(shown.after)}</b> W, give or take {Math.round(shown.after * shown.doubt)}
+          <b class="num">{Math.round(shown.after)}</b> W ±{Math.round(shown.after * shown.doubt)}
           {at !== null && `, ${date(shown.at)}`}
         </p>
-        <p class="small soft chart-note">The band shows how sure Derny is: two times out of three the truth lies inside it. It gets narrower with every ride that has a heart rate or an answer to “How hard was it?”.</p>
       </div>
       <div ref={ref}>
         {width > 0 && (
@@ -84,7 +83,7 @@ export function FtpChart({ lessons, tests }: { lessons: Lesson[]; tests: Set<str
           </li>
         </ul>
       )}
-      <Numbers head={['Day', 'FTP', 'Give or take']} rows={[...list].reverse().map((l) => [date(l.at), `${Math.round(l.after)} W`, `${Math.round(l.after * l.doubt)} W`])} />
+      <Numbers head={['Day', 'FTP', '±']} rows={[...list].reverse().map((l) => [date(l.at), `${Math.round(l.after)} W`, `${Math.round(l.after * l.doubt)} W`])} />
     </div>
   );
 }

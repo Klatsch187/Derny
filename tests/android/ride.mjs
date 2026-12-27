@@ -148,7 +148,7 @@ await step('rides: the KICKR holds each target', async () => {
   await kickr('legs?rpm=88');
   await until('100 W', async () => (await kickr()).load.watts === 100);
   // The watts have their own line now, below the cadence and the heart rate.
-  await until('power on screen', async () => /^(9\d|10\d)W/.test(await page.locator('.now-body p').last().textContent()));
+  await until('power on screen', async () => /^(9\d|10\d)of 100 W$/.test(await page.locator('.now-body p').last().textContent()));
   await until('heart rate on screen', async () => (await page.locator('.now-body').textContent()).includes('128bpm'));
   shot('riding');
   await until('200 W', async () => (await kickr()).load.watts === 200, 50);
@@ -220,7 +220,7 @@ await step('gets both back after Bluetooth was switched off', async () => {
     return connected === 1 && strap === 1;
   }, 90);
   await page.getByRole('alert').waitFor({ state: 'hidden' });
-  await until('power on screen', async () => /\dW/.test(await page.locator('.now-body').textContent()));
+  await until('power on screen', async () => /\dof \d+ W/.test(await page.locator('.now-body').textContent()));
 });
 
 const free = async () => {
@@ -231,7 +231,7 @@ const free = async () => {
 await step('saves the ride, and frees the devices when the app is closed', async () => {
   await button('End ride').first().click();
   await button('End and save').click();
-  await button('Save .fit', false).waitFor();
+  await button('.fit').waitFor();
   await sleep(800);
   shot('ride-detail');
   await fits();
@@ -244,7 +244,7 @@ await step('saves the ride, and frees the devices when the app is closed', async
 await step('shows the fitness and the races', async () => {
   // A ride of a few minutes says too little to ask about, but it can be rated further down.
   await page.locator('.feel').getByRole('button', { name: '4, moderate' }).click();
-  await page.getByText('4 of 10: moderate').waitFor();
+  await page.locator('.effort-ends').getByText('moderate').waitFor();
   assert.equal(await page.locator('.taught').count(), 0);
   const ride = await page.evaluate(() => location.hash);
   await page.evaluate(() => (location.hash = '/fitness'));
@@ -253,21 +253,21 @@ await step('shows the fitness and the races', async () => {
   await fits();
   shot('fitness');
   await page.locator('.season-hit').nth(2).click();
-  await page.getByText('for 5 minutes').waitFor();
+  await page.locator('.next-for').getByText('5 min', { exact: true }).waitFor();
   await page.evaluate(() => (location.hash = '/fitness/races'));
   await button('Half Ironman').click();
   await page.getByLabel('400 m swim').fill('8:30');
   await page.getByLabel('10 km run').fill('52:00');
-  await page.getByText('Half Ironman today').waitFor();
+  await page.locator('.next-for').getByText('Today', { exact: true }).waitFor();
   await sleep(600);
   await fits();
   shot('races');
   await page.evaluate((h) => (location.hash = h), ride);
-  await button('Save .fit', false).waitFor();
+  await button('.fit').waitFor();
 });
 
 await step('exports the ride with the system dialog', async () => {
-  await button('Save .fit', false).click();
+  await button('.fit').click();
   await sleep(2500);
   shot('save-dialog');
   await tapSystem(/^save$/i);
@@ -290,7 +290,7 @@ await step('imports a workout file', async () => {
   adb('push', `${OUT}/Berg.zwo`, '/sdcard/Download/Berg.zwo');
   shell('content call --method scan_volume --uri content://media --arg external_primary');
   await page.evaluate(() => (location.hash = '/workouts'));
-  await button('Import files').click();
+  await button('Import').click();
   await sleep(2500);
   shot('file-picker');
   await tapSystem(/^Berg\.zwo$/);
@@ -299,38 +299,40 @@ await step('imports a workout file', async () => {
 
 await step('saves a backup and reads it again', async () => {
   await page.evaluate(() => (location.hash = '/settings'));
-  await button('Save backup').click();
-  await sleep(2000);
+  await button('Save').click();
+  // The dialog has a button of the same name, so it has to be there first.
+  await until('the dialog', () => !inFront());
+  await sleep(1500);
   await tapSystem(/^save$/i);
   await sleep(1500);
-  await button('Restore from file').click();
+  await button('Restore').click();
   await sleep(1500);
   await tapSystem(/^derny-.*\.json$/);
-  await page.getByText('Everything in this file is already here.').waitFor();
+  await page.getByText('Nothing new in this file').waitFor();
 });
 
 await step('makes a training plan and saves it as a calendar file', async () => {
   await page.evaluate(() => (location.hash = '/plan'));
   await button('Olympic triathlon', false).click();
-  await page.getByLabel('Day of the event').click();
+  await page.getByLabel('Day', { exact: true }).click();
   await find(/^set$/i);
   await sleep(500);
   shot('date');
   await tapSystem(/^set$/i);
-  for (const question of ['How much time do you have?', 'Where are you now?', 'Your plan']) {
+  for (const question of ['Time in a normal week', 'Your last 4 weeks', 'Your plan']) {
     await button('Next').click();
     await page.getByRole('heading', { level: 1, name: question }).waitFor();
-    if (question.startsWith('How much time')) for (const what of ['leg days', 'upper body', 'upper body']) await button(`More: ${what}`).click();
+    if (question.startsWith('Time')) for (const what of ['leg days', 'upper body', 'upper body']) await button(`More: ${what}`).click();
     await fits();
   }
   await sleep(1500);
   shot('plan-choice');
-  await button('Start this plan').first().click();
+  await button('Start').first().click();
   await page.locator('.days').waitFor();
   await sleep(800);
   shot('plan');
   await fits();
-  await button('Save as calendar file').click();
+  await button('Calendar').click();
   await sleep(2000);
   await tapSystem(/^save$/i);
   const file = await until('the calendar file', () => shell('cd /sdcard/Download && stat -c "%s %n" *').match(/^[1-9]\d* (derny-plan\.ics)\s*$/m)?.[1]);
@@ -341,7 +343,7 @@ await step('makes a training plan and saves it as a calendar file', async () => 
   assert.match(ics, /END:VCALENDAR\s*$/);
   // The questions are done, so back leads to the page before the plan.
   shell('input keyevent KEYCODE_BACK');
-  await button('Save backup').waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Settings' }).waitFor();
 });
 
 await step('still has the plan after a restart', async () => {
@@ -350,8 +352,8 @@ await step('still has the plan after a restart', async () => {
   page = await open();
   await page.evaluate(() => (location.hash = '/plan'));
   await page.getByRole('heading', { level: 1, name: 'Olympic triathlon' }).waitFor();
-  await button('End the plan').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'End the plan' }).click();
+  await button('End').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'End plan' }).click();
   await page.getByRole('heading', { name: 'What are you training for?' }).waitFor();
 });
 
@@ -361,7 +363,7 @@ await step('finds both again by itself, once the KICKR wakes up', async () => {
   await sleep(1000);
   page = await open();
   await button('Ride this').click();
-  await page.getByText('Looking for it. Turn the pedals.').waitFor();
+  await page.getByText('Searching. Turn the pedals.').waitFor();
   shot('looking');
   await until('the strap', async () => (await kickr()).strap === 1);
   await sleep(3000);
@@ -421,7 +423,7 @@ await step('shares a COROS watch with the app it belongs to', async () => {
   await sleep(600);
   shot('watch-in-the-list');
   await hit.click();
-  await row(COROS).getByText('No heartbeat yet').waitFor();
+  await row(COROS).getByText('No heartbeat').waitFor();
   shot('watch-silent');
   await fits();
   assert.deepEqual(await watch(), { connected: 1, wanted: true }, 'both use the same connection');
@@ -536,7 +538,7 @@ await step('opens links in the browser, and is still there afterwards', async ()
   await until('the browser', () => inFront('com.android.chrome'));
   await sleep(4000);
   shell(`am start -W -n ${APP}/.MainActivity`);
-  await find(/^Save backup$/); // not with Playwright, which still waits for the page that went to the browser
+  await find(/^Save$/); // not with Playwright, which still waits for the page that went to the browser
 });
 
 if (releaseApk) {

@@ -9,7 +9,8 @@ import { lastWeeks, PowerCurve, WeekChart, type Week } from '../charts/Trends';
 import { FromStrava } from '../components/FromStrava';
 import { RideRow } from '../components/RideRows';
 import { MiniSession } from '../components/SessionRow';
-import { date, day, hours } from '../format';
+import { hm } from '../../lib/span';
+import { date, hours } from '../format';
 import { href } from '../router';
 import { toast } from '../toast';
 import { LogSheet } from './plan/Sheets';
@@ -20,7 +21,7 @@ function weekTitle(start: string): string {
   const now = weekStart(dayKey(new Date()));
   if (start === now) return 'This week';
   if (start === addDays(now, -7)) return 'Last week';
-  return `${date(start)} to ${date(addDays(start, 6))}`;
+  return `${date(start)}–${date(addDays(start, 6))}`;
 }
 
 type Item = { at: string; ride: Ride; activity?: undefined } | { at: string; activity: Activity; ride?: undefined };
@@ -47,7 +48,7 @@ export function History() {
       <div class="stack">
         <h1>History</h1>
         <p>
-          Your rides will line up here, each drawn as a lap you can open. <a href={href('/')}>Pick your first workout</a>
+          No rides yet. <a href={href('/workouts')}>Workouts</a>
         </p>
         {STRAVA_CONNECTION && <FromStrava />}
       </div>
@@ -59,7 +60,7 @@ export function History() {
       {STRAVA_CONNECTION && <FromStrava />}
       {(real.length > 0 || others.length > 0) && (
         <div class="charts">
-          <WeekChart weeks={weeks} note={note(others)} />
+          <WeekChart weeks={weeks} />
           {Object.keys(best).length > 1 && <PowerCurve recent={recent} best={best} weight={profile.value.weight} />}
         </div>
       )}
@@ -71,7 +72,10 @@ export function History() {
           <section key={start}>
             <div class="week-head">
               <h2>{weekTitle(start)}</h2>
-              <p class="soft">{[seconds > 0 && hours(seconds), load > 0 && `load ${load}`].filter(Boolean).join(', ')}</p>
+              <p class="row-numbers">
+                {seconds > 0 && <span>{hm(seconds / 60)} h</span>}
+                {load > 0 && <span>load {load}</span>}
+              </p>
             </div>
             <ul class="rows">
               {items.map((x) => (
@@ -93,22 +97,15 @@ function ActivityRow({ a, onEdit }: { a: Activity; onEdit(): void }) {
       <MiniSession s={shape} width={104} height={60} />
       <span class="row-text">
         <b>{a.name}</b>
-        <span class="soft">
-          {day(a.date)}, {a.minutes} min
-        </span>
-        <span class="soft">
-          Effort {a.effort}
-          {a.load > 0 && `, load ${a.load}`}
+        <span class="row-numbers">
+          <span>{date(a.date)}</span>
+          <span>{hours(a.minutes * 60)}</span>
+          <span>{a.effort}/10</span>
+          {a.load > 0 && <span>load {a.load}</span>}
         </span>
       </span>
     </button>
   );
-}
-
-/** What the hours leave out or can only guess. */
-function note(others: Activity[]): string | undefined {
-  const text = [others.some((a) => a.sport !== 'strength') && 'Swims, runs and rides outside count in the zone of how hard they felt.', others.some((a) => a.sport === 'strength') && 'Strength training is not part of the hours, but leg days are part of the load.'];
-  return text.filter(Boolean).join(' ') || undefined;
 }
 
 function summarizeAll(list: Ride[], others: Activity[]) {

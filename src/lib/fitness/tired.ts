@@ -29,16 +29,16 @@ export function tiredness(f: Fitness, list: BodyEntry[], today: string, dayOf: (
   const signs: string[] = [];
   const hearts = recent.flatMap((l) => (l.heart === undefined ? [] : [l.heart])).slice(-3);
   const usual = f.lessons.filter((l) => l.heart !== undefined).length - hearts.length >= BEFORE;
-  if (usual && hearts.length >= 2 && mean(hearts) >= FASTER) signs.push('your heart beats faster than usual at the same watts');
+  if (usual && hearts.length >= 2 && mean(hearts) >= FASTER) signs.push(`heart rate +${Math.round(mean(hearts))} bpm at the same watts`);
   const felt = recent.flatMap((l) => (l.felt === undefined ? [] : [l.felt])).slice(-3);
-  if (felt.length >= 2 && mean(felt) >= HARDER) signs.push('your last rides felt harder than they should have');
+  if (felt.length >= 2 && mean(felt) >= HARDER) signs.push(`effort +${mean(felt).toFixed(1)} over expected`);
   const heavy = recent.at(-1)?.tired;
-  if (heavy) signs.push('your heart was slow and your legs were heavy');
+  if (heavy) signs.push('slow heart, heavy legs');
   const lasting = signs.length;
   const morning = readiness(list, today);
-  if (morning?.tired) return { tired: true, lasting: lasting > 0, text: lasting ? `${morning.text} And ${signs[0]}.` : morning.text };
-  if (morning?.low) signs.push('your HRV is below its usual range');
+  if (morning?.tired) signs.unshift(morning.text);
+  else if (morning?.low) signs.push('low HRV');
   if (!signs.length) return null;
-  const text = signs.join(', and ');
-  return { tired: signs.length >= 2 || !!heavy, lasting: lasting > 0, text: `${text[0]!.toUpperCase()}${text.slice(1)}.` };
+  const text = signs.join(', ');
+  return { tired: signs.length >= 2 || !!heavy || !!morning?.tired, lasting: lasting > 0, text: `${text[0]!.toUpperCase()}${text.slice(1)}` };
 }

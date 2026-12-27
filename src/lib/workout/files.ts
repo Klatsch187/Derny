@@ -194,11 +194,11 @@ export function spokenDuration(seconds: number): string {
   return [h && `${h} h`, m && `${m} min`, s && `${s} s`].filter(Boolean).join(' ') || '0 s';
 }
 
-/** "3 min at 105%", "10 min from 45 to 70%" */
+/** "3 min 105%", "10 min 45–70%" */
 export function describeStep(s: Step): string {
   const time = spokenDuration(s.duration);
-  if (s.load.unit === 'free') return `${time} free ride`;
+  if (s.load.unit === 'free') return `${time} free`;
   const unit = s.load.unit === 'ftp' ? '%' : ' W';
   const n = (v: number) => String(Math.round(v * 10) / 10);
-  return s.load.from === s.load.to ? `${time} at ${n(s.load.from)}${unit}` : `${time} from ${n(s.load.from)} to ${n(s.load.to)}${unit}`;
+  return s.load.from === s.load.to ? `${time} ${n(s.load.from)}${unit}` : `${time} ${n(s.load.from)}–${n(s.load.to)}${unit}`;
 }

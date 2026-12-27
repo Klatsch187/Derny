@@ -5,6 +5,7 @@ import { body, profile } from '../../lib/store/state';
 import type { BodyEntry } from '../../lib/store/types';
 import { TrendChart } from '../charts/Trends';
 import { BodySheet } from '../components/BodySheet';
+import { Facts } from '../components/Facts';
 import { FitnessHead } from '../components/FitnessHead';
 import { one } from '../format';
 import { href } from '../router';
@@ -30,17 +31,22 @@ export function Body() {
   return (
     <div class="stack">
       <FitnessHead at="Body" />
-      {ready && <p class="verdict">{ready.text}</p>}
+      {ready && (
+        <p class="verdict">
+          {ready.text}
+          {ready.tired && ': easy day'}
+        </p>
+      )}
       <div class="actions">
         <a class="btn btn-main" href={href('/fitness/check')}>
           Morning check
         </a>
         <button class="btn btn-line" onClick={() => setLogging(true)}>
-          Log numbers
+          Log
         </button>
       </div>
 
-      {list.length > 0 && (
+      {list.length > 1 && (
         <div class="choice" role="group" aria-label="Period">
           {[
             [30, '1 month'],
@@ -54,29 +60,22 @@ export function Body() {
         </div>
       )}
 
+      <Facts
+        list={[
+          [hrv.at(-1)?.value ?? '–', 'HRV, ms'],
+          [rest.at(-1)?.value ?? '–', 'resting bpm'],
+          [weight.length ? one(weight.at(-1)!.value) : '–', 'kg'],
+          [sleep.length ? one(sleep.at(-1)!.value) : '–', 'h sleep'],
+        ]}
+      />
       <div class="charts">
-        {hrv.length ? (
-          <TrendChart title="Heart rate variability" unit="ms" points={hrv} days={days} band={hrvRange} note={hrvRange ? 'The band is your usual range. A few days below it often mean stress, illness or hard training.' : 'After ten mornings you will see your usual range here.'} />
-        ) : (
-          <Soon title="Heart rate variability">Two quiet minutes with a heart rate strap in the morning, or the number your watch measured at night. More variation between beats usually means you are recovered.</Soon>
-        )}
-        {rest.length ? <TrendChart title="Resting heart rate" unit="bpm" points={rest} days={days} band={restRange} /> : <Soon title="Resting heart rate">The morning check measures it along with HRV.</Soon>}
-        {weight.length ? (
-          <TrendChart title="Weight" unit="kg" points={weight} days={days} digits={1} note={`${one(profile.value.ftp / profile.value.weight)} W/kg at FTP`} />
-        ) : (
-          <Soon title="Weight">Log it now and then to see watts per kilo.</Soon>
-        )}
-        {sleep.length > 0 && <TrendChart title="Sleep" unit="hours" points={sleep} days={days} digits={1} />}
+        {hrv.length > 1 && <TrendChart title="HRV" unit="ms" points={hrv} days={days} band={hrvRange} />}
+        {rest.length > 1 && <TrendChart title="Resting heart rate" unit="bpm" points={rest} days={days} band={restRange} />}
+        {weight.length > 1 && <TrendChart title="Weight" unit="kg" points={weight} days={days} digits={1} note={`${one(profile.value.ftp / profile.value.weight)} W/kg`} />}
+        {sleep.length > 1 && <TrendChart title="Sleep" unit="h" points={sleep} days={days} digits={1} />}
       </div>
-      <p class="small faint">These numbers are for training, not for diagnosis. If something about your heart worries you, see a doctor.</p>
+      <p class="small faint">Not for diagnosis. If something about your heart worries you, see a doctor.</p>
       {logging && <BodySheet onClose={() => setLogging(false)} />}
     </div>
   );
 }
-
-const Soon = ({ title, children }: { title: string; children: string }) => (
-  <div class="chart soon">
-    <h3>{title}</h3>
-    <p class="soft">{children}</p>
-  </div>
-);

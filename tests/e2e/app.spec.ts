@@ -30,11 +30,10 @@ test('measures HRV and resting heart rate in the morning check', async ({ app: p
   await expect(page.getByText('52 bpm')).toBeVisible();
   await seconds(page, 70);
   await expect(page.getByText('48 ms')).toBeVisible();
-  await expect(page.getByText('HRV, at 52 beats per minute')).toBeVisible();
-  await page.getByRole('button', { name: 'Save for today' }).click();
+  await expect(page.getByText('HRV, at 52 bpm')).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Body' })).toBeVisible();
-  await expect(page.locator('.chart', { hasText: 'Heart rate variability' })).toContainText('48');
-  await expect(page.locator('.chart', { hasText: 'Resting heart rate' })).toContainText('52');
+  await expect(page.locator('.facts')).toHaveText('48HRV, ms52resting bpm–kg–h sleep');
 });
 
 test('does not trust a morning check with gaps', async ({ app: page }) => {
@@ -45,7 +44,7 @@ test('does not trust a morning check with gaps', async ({ app: page }) => {
   await page.evaluate(() => (window.fake.strap.swing = 400)); // jumps no heart makes
   await seconds(page, 140);
   await expect(page.getByText('Not clean')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Save for today' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeHidden();
 });
 
 test('takes HRV by hand when a watch can’t measure it here', async ({ app: page }) => {
@@ -56,18 +55,17 @@ test('takes HRV by hand when a watch can’t measure it here', async ({ app: pag
   });
   await connect(page, 'Heart rate');
   await seconds(page, 2);
-  await expect(page.getByText('beats per minute. One moment.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
   await seconds(page, 9);
-  await expect(page.getByText('Your watch only sends your heart rate.')).toBeVisible();
-  await page.getByRole('button', { name: 'Enter it yourself' }).first().click();
+  await expect(page.getByText('Your watch only sends the heart rate')).toBeVisible();
+  await page.getByRole('button', { name: 'Type it in' }).first().click();
   await seconds(page, 0.1);
   await expect(page.getByText('Progress > Overnight HRV')).toBeVisible();
   await page.getByLabel('HRV (RMSSD)').fill('61');
   await page.getByLabel('Resting heart rate').fill('49');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Body' })).toBeVisible();
-  await expect(page.locator('.chart', { hasText: 'Heart rate variability' })).toContainText('61 ms');
+  await expect(page.locator('.facts')).toContainText('61HRV, ms49resting bpm');
 });
 
 test('imports a Zwift workout, edits it by tapping and exports it again', async ({ app: page }) => {
@@ -82,7 +80,7 @@ test('imports a Zwift workout, edits it by tapping and exports it again', async 
   await expect(text).toHaveValue('10m 45-75%\n3x 1m 120%, 1m 50%\n5m 90%\n5m 60-40%');
 
   await page.locator('.editor-profile svg rect').nth(1).click();
-  await expect(page.getByText('Step 2 of 9')).toBeVisible();
+  await expect(page.getByText('Step 2/9')).toBeVisible();
   await page.getByRole('button', { name: 'More: rounds' }).click();
   await page.getByRole('button', { name: 'More: power' }).click();
   await expect(text).toHaveValue('10m 45-75%\n4x 1m 121%, 1m 50%\n5m 90%\n5m 60-40%');
@@ -92,7 +90,7 @@ test('imports a Zwift workout, edits it by tapping and exports it again', async 
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await text.fill('10m 45-75%\n4x 1m 121%, 1m 50%');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export .zwo' }).click()]);
+  const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '.zwo' }).click()]);
   const exported = readFileSync(await d.path(), 'utf8');
   expect(exported.match(/<SteadyState Duration="60" Power="1.210"\/>/g)).toHaveLength(4);
   expect(exported).toContain('<Warmup Duration="600" PowerLow="0.450" PowerHigh="0.750"/>');
@@ -135,8 +133,8 @@ test('commits rides to a private repository, and refuses a public one', async ({
 
   gh.isPrivate = true;
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect(page.getByText('Every ride becomes a commit in')).toBeVisible();
-  await expect(page.getByText('Last saved')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'me/log' })).toBeVisible();
+  await expect(page.getByText(/^Saved Sat 26 Dec/)).toBeVisible();
   expect(gh.commits).toContainEqual(expect.stringMatching(/^Ride: Logged, 1 min, \d+ W average, load \d+$/));
 
   await rideFor(page, 30);
@@ -148,16 +146,16 @@ test('saves everything to a file and restores it', async ({ app: page, browser }
   await writeWorkout(page, 'Mine', '5m 60%');
   await rideFor(page, 40);
   await page.goto('/#/settings');
-  const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save backup' }).click()]);
+  const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save', exact: true }).click()]);
   expect(d.suggestedFilename()).toBe('derny-2026-12-26.json');
   const other = await browser.newPage({ baseURL: 'http://localhost:4173' });
   await other.goto('/#/settings');
   await other.locator('input[type=file]').setInputFiles(await d.path());
-  await expect(other.getByText('Added 1 ride, 1 workout and')).toBeVisible();
+  await expect(other.getByText('Added 1 ride, 1 workout')).toBeVisible();
   await other.goto('/#/history');
   await expect(other.locator('.row')).toHaveCount(1);
   await other.locator('.row').click();
-  await expect(other.getByRole('button', { name: 'Save .fit' })).toBeVisible();
+  await expect(other.getByRole('button', { name: '.fit' })).toBeVisible();
   await other.close();
 });
 
@@ -211,16 +209,16 @@ for (const [name, width, height] of [
     for (const step of ['date', 'time', 'now']) {
       if (step === 'time') {
         for (const what of ['leg days', 'leg days', 'leg days', 'upper body']) await page.getByRole('button', { name: `More: ${what}` }).click();
-        await page.getByRole('button', { name: 'I pick them' }).click();
+        await page.getByRole('button', { name: 'I pick', exact: true }).click();
         await fits('plan, strength on fixed days');
-        await page.getByRole('button', { name: 'Derny picks them' }).click();
+        await page.getByRole('button', { name: 'Derny picks', exact: true }).click();
       }
       await fits(`plan, ${step}`);
       await page.getByRole('button', { name: 'Next', exact: true }).click();
     }
     await seconds(page, 0.5);
     await fits('plan, choice');
-    await page.getByRole('button', { name: 'Start this plan' }).first().click();
+    await page.getByRole('button', { name: 'Start', exact: true }).first().click();
     await fits('plan');
     await page.locator('.plan-row').first().click();
     await fits('session');

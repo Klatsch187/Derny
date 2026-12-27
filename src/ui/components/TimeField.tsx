@@ -41,7 +41,7 @@ export function TimeField({ label, value, min, max, example, hours = false, onCh
       </span>
       {bad && (
         <small class="small">
-          Like {example}, between {show(min)} and {show(max)}.
+          {show(min)} to {show(max)}
         </small>
       )}
     </label>

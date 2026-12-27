@@ -33,7 +33,7 @@ export function NumberField(p: { label: string; unit: string; value: number | un
       </span>
       {bad && (
         <small class="small">
-          Between {p.min} and {p.max}.
+          {p.min} to {p.max}
         </small>
       )}
     </label>
@@ -58,11 +58,10 @@ export function NumbersSheet({ onClose }: { onClose(): void }) {
         ))}
       </div>
       <p class="small soft">
-        Not sure? Start with twice your weight in kilos and call it a guess. The{' '}
+        Not sure? 2 x your weight, or a{' '}
         <a href={href('/workouts/ftp-ramp')} onClick={onClose}>
           ramp test
-        </a>{' '}
-        finds it in 25 minutes, and your rides correct it bit by bit.
+        </a>
       </p>
       <div class="pair">
         <NumberField label="Weight" unit="kg" value={n.weight} min={30} max={200} step={0.1} onChange={set('weight')} />
@@ -71,7 +70,7 @@ export function NumbersSheet({ onClose }: { onClose(): void }) {
       <div class="pair">
         <NumberField key={`max${age ?? ''}`} label="Maximum heart rate" unit="bpm" value={n.maxHr} min={120} max={230} onChange={set('maxHr')} />
         <NumberField
-          label="Or estimate it from age"
+          label="Or from age"
           unit="years"
           value={age}
           min={10}
@@ -86,11 +85,11 @@ export function NumbersSheet({ onClose }: { onClose(): void }) {
       <button
         class="btn btn-main"
         onClick={() => {
-          void saveProfile({ ...n, set: true }, guess === undefined || (guess === last?.guess && n.ftp === p.ftp) ? {} : { guess }).then(() => toast('Numbers saved'));
+          void saveProfile({ ...n, set: true }, guess === undefined || (guess === last?.guess && n.ftp === p.ftp) ? {} : { guess }).then(() => toast('Saved'));
           onClose();
         }}
       >
-        Save numbers
+        Save
       </button>
     </Sheet>
   );

@@ -131,8 +131,8 @@ export function summarize(streams: Streams, laps: RideLap[], who: { ftp: number;
 export function ftpFromTest(test: 'ramp' | '20min', summary: RideSummary): { ftp: number; basis: string } | null {
   if (test === 'ramp') {
     const best = summary.peaks[60];
-    return best && summary.seconds > 300 ? { ftp: Math.round(best * 0.75), basis: `75% of your best minute, ${best} W` } : null;
+    return best && summary.seconds > 300 ? { ftp: Math.round(best * 0.75), basis: `75% of ${best} W, your best minute` } : null;
   }
   const best = summary.peaks[1200];
-  return best ? { ftp: Math.round(best * 0.95), basis: `95% of your best 20 minutes, ${best} W` } : null;
+  return best ? { ftp: Math.round(best * 0.95), basis: `95% of ${best} W, your best 20 min` } : null;
 }

@@ -17,7 +17,7 @@ const FIELDS: Record<Key, { label: string; unit: string; min: number; max: numbe
 };
 
 /** The body's numbers of a day, typed in. */
-export function BodySheet({ title = 'Log numbers', fields = ['weight', 'sleep', 'restingHr', 'hrv'], note = "Leave out what you didn't measure.", onSaved, onClose }: { title?: string; fields?: Key[]; note?: string; onSaved?(): void; onClose(): void }) {
+export function BodySheet({ title = 'Log', fields = ['weight', 'sleep', 'restingHr', 'hrv'], note, onSaved, onClose }: { title?: string; fields?: Key[]; note?: string; onSaved?(): void; onClose(): void }) {
   const today = dayKey(new Date());
   const [day, setDay] = useState(today);
   const before: BodyEntry | undefined = body.value.find((b) => b.date === day);
@@ -33,7 +33,7 @@ export function BodySheet({ title = 'Log numbers', fields = ['weight', 'sleep', 
           <NumberField key={k} {...FIELDS[k]} value={before?.[k]} onChange={(x) => setV((o) => ({ ...o, [k]: x }))} />
         ))}
       </div>
-      <p class="small soft">{note}</p>
+      {note && <p class="small soft">{note}</p>}
       <button
         class="btn btn-main"
         disabled={!Object.keys(v).length}

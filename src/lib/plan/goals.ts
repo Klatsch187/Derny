@@ -33,7 +33,7 @@ export const GOALS: Goal[] = [
     id: 'sprint',
     name: 'Sprint triathlon',
     group: 'Triathlon',
-    about: '750 m swim, 20 km ride, 5 km run',
+    about: '0.75 / 20 / 5 km',
     event: true,
     hours: { tight: 3, good: 4.5, most: 9 },
     longest: { bike: 90, run: 50 },
@@ -46,7 +46,7 @@ export const GOALS: Goal[] = [
     id: 'olympic',
     name: 'Olympic triathlon',
     group: 'Triathlon',
-    about: '1.5 km swim, 40 km ride, 10 km run',
+    about: '1.5 / 40 / 10 km',
     event: true,
     hours: { tight: 4, good: 6, most: 12 },
     longest: { bike: 150, run: 80 },
@@ -59,7 +59,7 @@ export const GOALS: Goal[] = [
     id: 'half',
     name: 'Half Ironman',
     group: 'Triathlon',
-    about: '1.9 km swim, 90 km ride, 21 km run',
+    about: '1.9 / 90 / 21 km',
     event: true,
     hours: { tight: 6.5, good: 9, most: 15 },
     longest: { bike: 240, run: 120 },
@@ -72,7 +72,7 @@ export const GOALS: Goal[] = [
     id: 'ironman',
     name: 'Ironman',
     group: 'Triathlon',
-    about: '3.8 km swim, 180 km ride, 42 km run',
+    about: '3.8 / 180 / 42 km',
     event: true,
     hours: { tight: 9, good: 12, most: 20 },
     longest: { bike: 330, run: 150 },
@@ -85,7 +85,7 @@ export const GOALS: Goal[] = [
     id: 'longride',
     name: 'Long ride or gran fondo',
     group: 'Cycling',
-    about: 'A big day on the bike',
+    about: '30 to 500 km',
     event: true,
     hours: { tight: 4, good: 6, most: 14 },
     longest: { bike: 270, run: 0 },
@@ -98,7 +98,7 @@ export const GOALS: Goal[] = [
     id: 'ftp',
     name: 'Raise my FTP',
     group: 'Cycling',
-    about: 'More power for long efforts, measured with a test at the end',
+    about: 'Test at the end',
     event: false,
     hours: { tight: 2.5, good: 4, most: 12 },
     longest: { bike: 150, run: 0 },
@@ -111,7 +111,7 @@ export const GOALS: Goal[] = [
     id: 'fitness',
     name: 'Get fit and stay fit',
     group: 'Cycling',
-    about: 'Regular rides that build up gently',
+    about: 'From 90 min a week',
     event: false,
     hours: { tight: 1.5, good: 2.5, most: 8 },
     longest: { bike: 105, run: 0 },
@@ -132,7 +132,7 @@ export function goalOf(input: Pick<PlanInput, 'goal' | 'km'>): Goal {
   const k = longest / 270;
   return {
     ...g,
-    about: `${km} km in one day`,
+    about: `${km} km`,
     hours: { tight: round(4 * (0.55 + 0.45 * k)), good: round(6 * (0.55 + 0.45 * k)), most: 14 },
     longest: { ...g.longest, bike: longest },
     needs: { ...g.needs, bike: [five(longest * 0.55), five(longest * 0.7)] },
@@ -152,9 +152,9 @@ export interface Style {
 }
 
 export const STYLES: Style[] = [
-  { id: 'steady', name: 'Steady', about: 'Mostly easy riding, some tempo and threshold work, a little that is really hard.' },
-  { id: 'polarized', name: 'Easy or hard', about: 'Easy days stay easy, and two days a week are very hard. Hardly anything in between.' },
-  { id: 'compact', name: 'Short and sharp', about: 'Fewer hours and more intervals, for weeks with little time.' },
+  { id: 'steady', name: 'Steady', about: 'Mostly easy, some tempo and threshold' },
+  { id: 'polarized', name: 'Easy or hard', about: 'Easy, or very hard twice a week' },
+  { id: 'compact', name: 'Short and sharp', about: 'Fewer hours, more intervals' },
 ];
 
 export const styleOf = (id: StyleId) => STYLES.find((s) => s.id === id)!;

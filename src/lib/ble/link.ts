@@ -59,7 +59,7 @@ export abstract class BleLink {
   protected abstract request(): RequestDeviceOptions;
   protected abstract setup(server: BluetoothRemoteGATTServer): Promise<void>;
   protected teardown(): void {}
-  protected readonly noAnswer: string = 'It did not answer. Move closer and wake it up by turning the pedals.';
+  protected readonly noAnswer: string = 'No answer. Come closer and turn the pedals.';
 
   /** Opens the device picker. In a browser this must be called from a tap or click. */
   async choose(): Promise<boolean> {
@@ -187,7 +187,7 @@ export abstract class BleLink {
     await withTimeout(
       this.setup(server),
       30000,
-      'It connected but did not answer. Accept the pairing request if there is one, close other apps that use the device, and try again.',
+      'No answer. Accept the pairing request, or close other apps that use it.',
     );
     if (generation !== this.generation) return;
     this.state.value = 'on';
@@ -222,14 +222,14 @@ export abstract class BleLink {
 }
 
 function explain(e: Error): string {
-  if (/not paired|not authorized|authentication|encryption/i.test(e.message)) return 'This device wants to be paired first. Accept the pairing request, then connect again.';
-  if (/adapter|low energy|powered/i.test(e.message)) return 'Bluetooth is off. Turn it on and try again.';
+  if (/not paired|not authorized|authentication|encryption/i.test(e.message)) return 'Accept the pairing request, then connect again.';
+  if (/adapter|low energy|powered/i.test(e.message)) return 'Bluetooth is off. Turn it on.';
   if (/denied|permission to scan/i.test(e.message)) {
-    return host.app ? 'Derny may not look for devices. Allow “Nearby devices” in its app settings, up to Android 11 “Location”.' : 'The browser may not look for devices. Allow it in the system settings, on Android under Nearby devices.';
+    return `Allow “Nearby devices” for ${host.app ? 'Derny' : 'the browser'} in the system settings${host.app ? ', up to Android 11 “Location”' : ''}.`;
   }
-  if (/location is turned off/i.test(e.message)) return 'This Android version only finds Bluetooth devices while location is on. Turn it on and try again.';
-  if (/disabled/i.test(e.message)) return 'Bluetooth for web pages is switched off in this browser.';
-  if (e.name === 'SecurityError') return 'The browser blocked Bluetooth for this page. Allow it in the site settings.';
-  if (e.name === 'NetworkError') return 'The connection failed. Make sure no other app is using the device, then try again.';
-  return e.message || 'The connection failed. Try again.';
+  if (/location is turned off/i.test(e.message)) return 'Turn on location, this Android version needs it for Bluetooth.';
+  if (/disabled/i.test(e.message)) return 'Bluetooth is switched off in this browser.';
+  if (e.name === 'SecurityError') return 'Allow Bluetooth in the site settings.';
+  if (e.name === 'NetworkError') return 'No connection. Is another app using it?';
+  return e.message || 'No connection. Try again.';
 }

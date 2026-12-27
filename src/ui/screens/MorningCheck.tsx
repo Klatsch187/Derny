@@ -73,7 +73,7 @@ export function MorningCheck() {
   return (
     <div class="stack check">
       <h1>Morning check</h1>
-      <p>Do it right after waking up, lying or sitting still, always in the same position. Breathe normally.</p>
+      <p class="soft">After waking up, lying still</p>
       <div class="detail-lap" ref={ref} style={{ height: `${height}px` }}>
         {width > 0 && (
           <Velodrome
@@ -94,16 +94,16 @@ export function MorningCheck() {
               {phase === 'before' && useless && (
                 <>
                   <p class="call-big num">No HRV</p>
-                  <p>Your {sensor.watch.value ? 'watch' : 'sensor'} only sends your heart rate. HRV is about the time between the beats.</p>
+                  <p>Your {sensor.watch.value ? 'watch' : 'sensor'} only sends the heart rate</p>
                   <button class="btn btn-main" onClick={() => setByHand(true)}>
-                    Enter it yourself
+                    Type it in
                   </button>
                 </>
               )}
               {phase === 'before' && !useless && (
                 <>
-                  <p class="call-big num">{on && live ? `${live}` : 'Two minutes'}</p>
-                  <p>{on ? (live ? `beats per minute. ${unsure ? 'One moment.' : 'Ready when you are.'}` : 'Waiting for your heartbeat.') : 'Put on your heart rate strap and connect it below.'}</p>
+                  <p class="call-big num">{on && live ? `${live}` : '2 min'}</p>
+                  <p>{on ? (live ? 'bpm' : 'Waiting for your heartbeat') : 'Put on your heart rate strap'}</p>
                   <button class="btn btn-main" disabled={!on || !live || unsure} onClick={() => setPhase('running')}>
                     Start
                   </button>
@@ -112,7 +112,7 @@ export function MorningCheck() {
               {phase === 'running' && (
                 <>
                   <p class="call-big num tnum">{measured > 0 ? clock(LENGTH - measured) : 'Settle in'}</p>
-                  <p class="tnum">{live ? `${live} bpm` : 'No heartbeat. Check the strap.'}</p>
+                  <p class="tnum">{live ? `${live} bpm` : 'No heartbeat, check the strap'}</p>
                   <button class="link" onClick={() => setPhase('before')}>
                     Stop
                   </button>
@@ -121,7 +121,7 @@ export function MorningCheck() {
               {phase === 'done' && (
                 <>
                   <p class="call-big num">{good ? `${Math.round(result.hrv!)} ms` : 'Not clean'}</p>
-                  <p>{good ? `HRV, at ${Math.round(result.bpm!)} beats per minute` : 'Too many beats were missed. Wet the strap, sit still and try again.'}</p>
+                  <p>{good ? `HRV, at ${Math.round(result.bpm!)} bpm` : 'Wet the strap and sit still'}</p>
                   <div class="actions">
                     {good && (
                       <button
@@ -138,11 +138,11 @@ export function MorningCheck() {
                           });
                         }}
                       >
-                        Save for today
+                        Save
                       </button>
                     )}
                     <button class={good ? 'link' : 'btn btn-ink'} onClick={() => setPhase('before')}>
-                      Measure again
+                      Again
                     </button>
                   </div>
                 </>
@@ -152,34 +152,32 @@ export function MorningCheck() {
         )}
       </div>
       {phase === 'before' && (
-        <div>
+        <div class="rows-gap">
           <Devices only="strap" />
           {!on && (
-            <p class="small soft">
-              No strap yet? Your watch may measure HRV at night.{' '}
-              <button class="link" onClick={() => setByHand(true)}>
-                Enter it yourself
-              </button>{' '}
-              or{' '}
-              <button class="link" onClick={startDemo}>
-                see the check with a demo heart
+            <div class="actions">
+              <button class="btn btn-small btn-line" onClick={() => setByHand(true)}>
+                Type it in
               </button>
-            </p>
+              <button class="btn btn-small btn-line" onClick={startDemo}>
+                Demo
+              </button>
+            </div>
           )}
         </div>
       )}
       {byHand && (
         <BodySheet
-          title="Enter your HRV"
+          title="HRV"
           fields={['hrv', 'restingHr']}
-          note="In the COROS app you find it under Progress > Overnight HRV. Stay with one way of measuring, because night and morning values differ."
+          note="COROS app: Progress > Overnight HRV. Don’t mix night and morning values."
           onSaved={() => go('/fitness/body')}
           onClose={() => setByHand(false)}
         />
       )}
       {phase === 'done' && good && (
         <p class="soft">
-          From {result.n} beats, {Math.round(result.kept * 100)}% of them clean. HRV is the RMSSD, the average difference from one beat to the next.
+          {result.n} beats, {Math.round(result.kept * 100)}% clean, RMSSD
         </p>
       )}
     </div>

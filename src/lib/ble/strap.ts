@@ -25,7 +25,7 @@ export class BleStrap extends BleLink implements HeartStrap {
   readonly beats = signal<boolean | null>(null);
   readonly watch = computed(() => isWatch(this.name.value));
 
-  protected override readonly noAnswer = 'It did not answer. Put it on and move closer.';
+  protected override readonly noAnswer = 'No answer. Put it on and come closer.';
   private listeners = new Set<(rrMs: number[], bpm: number) => void>();
   private lastBeat = 0;
   private without = 0;
@@ -39,7 +39,7 @@ export class BleStrap extends BleLink implements HeartStrap {
   protected async setup(server: BluetoothRemoteGATTServer) {
     const service = await server.getPrimaryService(SERVICE.heartRate).catch((e: Error) => {
       if (e.name !== 'NotFoundError') throw e;
-      throw new FatalLinkError(this.watch.value ? 'The watch isn’t sending its heart rate yet. Open “Broadcast HR” on it, then connect again.' : 'This device doesn’t measure your heart rate. Choose another one.');
+      throw new FatalLinkError(this.watch.value ? 'Open “Broadcast HR” on the watch, then connect again.' : 'No heart rate from this device. Choose another one.');
     });
     const measurement = await service.getCharacteristic(CHAR.heartRateMeasurement);
     measurement.addEventListener('characteristicvaluechanged', this.onData);

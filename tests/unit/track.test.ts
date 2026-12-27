@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandPath, height, makeTrack } from '../../src/ui/track';
+import { bandPath, height, linePath, makeTrack } from '../../src/ui/track';
 
 describe.each([
   ['landscape', 600, 300],
@@ -49,4 +49,12 @@ describe.each([
 it('caps the height at the outer edge', () => {
   expect(height(80, 40)).toBe(20);
   expect(height(400, 40)).toBe(40);
+});
+
+it('starts a line anew where a part was skipped', () => {
+  const t = makeTrack(600, 300, 40);
+  const line = [0, 0.01, 0.02, 0.4, 0.41].map((u) => ({ u, out: 5 }));
+  expect(linePath(t, line).match(/[ML]/g)!.join('')).toBe('MLLLL');
+  expect(linePath(t, line, 0.02).match(/[ML]/g)!.join('')).toBe('MLLML');
+  expect(linePath(t, [])).toBe('');
 });

@@ -1,5 +1,5 @@
 import type { Ride } from '../../lib/ride/types';
-import { day, minutes } from '../format';
+import { date, hours } from '../format';
 import { href } from '../router';
 import { MiniRide } from './Velodrome';
 
@@ -8,10 +8,18 @@ export const RideRow = ({ ride: r }: { ride: Ride }) => (
     <MiniRide ride={r} />
     <span class="row-text">
       <b>{r.name}</b>
-      <span class="soft">
-        {day(r.startedAt)}, {minutes(r.summary.seconds)}
+      <span class="row-numbers">
+        <span>{date(r.startedAt)}</span>
+        <span>{hours(r.summary.seconds)}</span>
+        {r.demo ? (
+          <span>demo</span>
+        ) : (
+          <>
+            <span>{r.summary.power} W</span>
+            <span>load {r.summary.load}</span>
+          </>
+        )}
       </span>
-      <span class="soft">{r.demo ? 'Demo ride' : `${r.summary.power} W${r.summary.heart ? `, ${r.summary.heart} bpm` : ''}, load ${r.summary.load}`}</span>
     </span>
   </a>
 );

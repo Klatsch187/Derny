@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { addDays, type FormDay } from '../../lib/metrics/form';
 import { POWER_ZONES } from '../../lib/metrics/zones';
-import { date, hours, one, signed } from '../format';
+import { hm } from '../../lib/span';
+import { date, one, signed } from '../format';
 import { useSize } from '../hooks';
 import { polyline, ticks, useCrosshair } from './util';
 
@@ -9,7 +10,7 @@ import { polyline, ticks, useCrosshair } from './util';
 export function Numbers({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
   return (
     <details class="numbers">
-      <summary>Show the numbers</summary>
+      <summary>Table</summary>
       <div class="numbers-scroll">
         <table>
           <thead>
@@ -34,11 +35,10 @@ export function Numbers({ head, rows }: { head: string[]; rows: (string | number
   );
 }
 
-const Head = ({ title, read, children }: { title: string; read: ComponentChildren; children?: ComponentChildren }) => (
+const Head = ({ title, read }: { title: string; read: ComponentChildren }) => (
   <div class="chart-head">
     <h3>{title}</h3>
     <p class="chart-now">{read}</p>
-    {children && <p class="small soft chart-note">{children}</p>}
   </div>
 );
 
@@ -106,14 +106,13 @@ export function TrendChart(p: { title: string; unit: string; points: TrendPoint[
           ) : last ? (
             <>
               <b class="num">{f(last.value)}</b> {p.unit}
+              {p.note && `, ${p.note}`}
             </>
           ) : (
-            'no data yet'
+            '–'
           )
         }
-      >
-        {p.note}
-      </Head>
+      />
       <div ref={ref}>
         {width > 0 && shown.length > 0 && (
           <svg {...cross} width={width} height={h + 24} role="img" aria-label={`${p.title}, ${shown.length} values. Use the arrow keys to read them.`}>
@@ -181,9 +180,7 @@ export function FormChart({ curve }: { curve: FormDay[] }) {
             <b class="num">{signed(Math.round(d.form))}</b> form{at !== null && `, ${date(d.date)}`}
           </>
         }
-      >
-        The thick line is your average load a day over six weeks, the thin one over one week. Form is the gap between them: below zero you are building, above it you are rested.
-      </Head>
+      />
       <div ref={ref}>
         {width > 0 && (
           <svg {...cross} width={width} height={h1 + gap + h2 + 24} role="img" aria-label="Load over six weeks, over one week, and form by day. Use the arrow keys to read values.">
@@ -232,7 +229,7 @@ export interface Week {
   rides: number;
 }
 
-export function WeekChart({ weeks, note }: { weeks: Week[]; note?: string }) {
+export function WeekChart({ weeks }: { weeks: Week[] }) {
   const [ref, { width }] = useSize<HTMLDivElement>();
   const n = weeks.length;
   const slot = width / n;
@@ -247,16 +244,14 @@ export function WeekChart({ weeks, note }: { weeks: Week[]; note?: string }) {
   return (
     <div class="chart">
       <Head
-        title="Hours by zone"
+        title="Hours"
         read={
           <>
-            <b class="num">{hours(total(w))}</b> {at === null ? 'this week' : `from ${date(w.start)}`}
+            <b class="num">{hm(total(w) / 60)}</b> h, load {w.load}
+            {at !== null && `, ${date(w.start)}`}
           </>
         }
-      >
-        {w.rides ? `${w.rides} ${w.rides === 1 ? 'session' : 'sessions'}, load ${w.load}` : 'Nothing done'}
-        {note && `. ${note}`}
-      </Head>
+      />
       <div ref={ref}>
         {width > 0 && (
           <svg {...cross} width={width} height={h + 24} role="img" aria-label="Training time per week, split by zone. Use the arrow keys to read values.">
@@ -308,7 +303,7 @@ export function WeekChart({ weeks, note }: { weeks: Week[]; note?: string }) {
           </li>
         ))}
       </ul>
-      <Numbers head={['Week of', 'Time', 'Load', ...POWER_ZONES.map((z) => z.name)]} rows={[...weeks].reverse().map((k) => [date(k.start), hours(total(k)), k.load, ...k.zones.map((s) => (s ? hours(s) : '–'))])} />
+      <Numbers head={['Week of', 'Time', 'Load', ...POWER_ZONES.map((z) => z.name)]} rows={[...weeks].reverse().map((k) => [date(k.start), hm(total(k) / 60), k.load, ...k.zones.map((s) => (s ? hm(s / 60) : '–'))])} />
     </div>
   );
 }
@@ -339,12 +334,10 @@ export function PowerCurve({ recent, best, weight }: { recent: Record<number, nu
         title="Best efforts"
         read={
           <>
-            <b class="num">{best[pick]}</b> W for {spanLabel(pick)}, {one(best[pick]! / weight)} W/kg
+            <b class="num">{best[pick]}</b> W, {spanLabel(pick)}, {one(best[pick]! / weight)} W/kg
           </>
         }
-      >
-        {recent[pick] === best[pick] ? 'Set in the last six weeks' : recent[pick] ? `${recent[pick]} W in the last six weeks` : 'Not repeated in the last six weeks'}
-      </Head>
+      />
       <div ref={ref}>
         {width > 0 && (
           <svg {...cross} width={width} height={h + 24} role="img" aria-label="Best average power by duration. Use the arrow keys to read values.">
@@ -376,14 +369,14 @@ export function PowerCurve({ recent, best, weight }: { recent: Record<number, nu
       <ul class="legend legend-lines">
         <li>
           <i style={{ background: 'var(--chalk)' }} />
-          Last six weeks
+          6 weeks
         </li>
         <li>
           <i style={{ background: 'var(--chalk-3)' }} />
           All time
         </li>
       </ul>
-      <Numbers head={['Duration', 'Last six weeks', 'All time', 'W/kg']} rows={spans.map((s) => [spanLabel(s), recent[s] ? `${recent[s]} W` : '–', `${best[s]} W`, one(best[s]! / weight)])} />
+      <Numbers head={['Time', '6 weeks', 'All time', 'W/kg']} rows={spans.map((s) => [spanLabel(s), recent[s] ? `${recent[s]} W` : '–', `${best[s]} W`, one(best[s]! / weight)])} />
     </div>
   );
 }

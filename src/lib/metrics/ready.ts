@@ -32,8 +32,8 @@ export function readiness(list: BodyEntry[], today: string): Readiness | null {
   const low = hrv.value < hrv.range[0];
   const high = hrv.value > hrv.range[1];
   const pulse = !!rest?.range && rest.date === hrv.date && rest.value > rest.range[1];
-  if (low && pulse) return { tired: true, text: 'HRV is below and resting heart rate above your usual range. An easy day would fit well.' };
-  if (low) return { tired: false, low, text: 'HRV is below your usual range. One low morning says little; keep an eye on tomorrow.' };
-  if (pulse) return { tired: false, text: 'Resting heart rate is above your usual range, HRV is normal. See how the warm-up feels.' };
-  return { tired: false, text: high ? 'HRV is above your usual range. Train as planned.' : 'HRV and resting heart rate are in your usual range. Good to train as planned.' };
+  if (low && pulse) return { tired: true, text: 'Low HRV, high resting heart rate' };
+  if (low) return { tired: false, low, text: 'Low HRV' };
+  if (pulse) return { tired: false, text: 'High resting heart rate' };
+  return { tired: false, text: high ? 'High HRV' : 'All normal' };
 }

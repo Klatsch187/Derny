@@ -4,11 +4,11 @@ import { IconHeart, IconTrainer } from '../icons';
 import { Sheet } from './Sheet';
 
 const TEXT = {
-  trainer: { title: 'Choose your KICKR', wake: 'Turn the pedals so the KICKR wakes up.', late: 'Nothing yet. Check that the KICKR has power, and close Zwift and the Wahoo app.' },
+  trainer: { title: 'Your KICKR', wake: 'Turn the pedals', late: 'Nothing? Check its power, and close Zwift and the Wahoo app.' },
   strap: {
-    title: 'Choose your strap or watch',
-    wake: 'Put the strap on, it only wakes up on your skin. On a COROS watch, hold the back button and open “Broadcast HR”.',
-    late: 'Nothing yet. Moisten the strap, and close other apps that may be using it. A COROS watch has to be near, with “Broadcast HR” open.',
+    title: 'Your strap or watch',
+    wake: 'Strap: put it on. COROS: hold the back button, open “Broadcast HR”.',
+    late: 'Nothing? Wet the strap and close other apps. COROS: keep “Broadcast HR” open.',
   },
 };
 
@@ -41,7 +41,7 @@ export function ChooserSheet() {
         </ul>
       )}
       <p class="soft" role="status">
-        {list.length ? 'Still looking for more.' : late ? text.late : text.wake}
+        {list.length ? 'Searching' : late ? text.late : text.wake}
       </p>
       <button class="btn" onClick={c.cancel}>
         Cancel

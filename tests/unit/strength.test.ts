@@ -129,26 +129,26 @@ describe('What Derny says about it', () => {
   });
 
   it('says so when it works out', () => {
-    expect(said(lifting({ legs: 1 }))).toBe('After your leg day there is an easy day, a swim or a day off.');
-    expect(said(lifting({ legs: 2, other: 2 }))).toBe('After each leg day there is an easy day, a swim or a day off.');
+    expect(said(lifting({ legs: 1 }))).toBe('Easy after the leg day.');
+    expect(said(lifting({ legs: 2, other: 2 }))).toBe('Easy after every leg day.');
   });
 
   it('names better days if the chosen ones are in the way', () => {
     // The only day with time for the long ride comes right after the legs.
     const text = said(lifting({ fixed: [null, null, null, null, 'legs', null, null] }));
     expect(text).toMatch(/^The long ride comes right after a leg day/);
-    const day = /\. (\w+) would suit your legs better/.exec(text)![1]!;
+    const day = /\. (\w+) would be better/.exec(text)![1]!;
     const at = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].indexOf(day);
     const fixed = Array.from({ length: 7 }, (_, d): Muscles | null => (d === at ? 'legs' : null));
-    expect(said(lifting({ fixed }))).toMatch(/^After your leg day/);
+    expect(said(lifting({ fixed }))).toMatch(/^Easy after the leg day/);
   });
 
   it('suggests what would help otherwise', () => {
     const texts = new Set<string>();
     for (const days of [[60, 60, 60, 60, 60, 60, 60], [0, 60, 60, 0, 60, 240, 90], [60, 90, 60, 90, 45, 240, 120], [0, 45, 0, 45, 0, 180, 120]]) {
-      for (const legs of [1, 2, 3]) for (const sameDay of [true, false]) texts.add(said(lifting({ legs, other: 1, sameDay }, { days, goal: 'ftp' })).replace(/^.*?no better place\. ?/, ''));
+      for (const legs of [1, 2, 3]) for (const sameDay of [true, false]) texts.add(said(lifting({ legs, other: 1, sameDay }, { days, goal: 'ftp' })).replace(/^.*?right after a leg day\. ?/, ''));
     }
     const all = [...texts].join(' ');
-    expect(all).toMatch(/That would go away if a ride on the same day were fine/);
+    expect(all).toMatch(/Strength and riding on the same day would avoid it/);
   });
 });

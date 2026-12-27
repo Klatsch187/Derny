@@ -299,7 +299,7 @@ describe('Signs of tiredness', () => {
   it('takes two of them', () => {
     expect(look(usual)).toBeNull();
     expect(look([...usual, lesson(15, 6), lesson(18, 5)])).toMatchObject({ tired: false });
-    expect(look([...usual, lesson(15, 0, 2), lesson(18, 1, 1.5)])).toMatchObject({ tired: false, text: 'Your last rides felt harder than they should have.' });
+    expect(look([...usual, lesson(15, 0, 2), lesson(18, 1, 1.5)])).toMatchObject({ tired: false, text: 'Effort +1.8 over expected' });
     expect(look([...usual, lesson(15, 6, 2), lesson(18, 5, 1.5)])).toMatchObject({ tired: true, lasting: true });
   });
 

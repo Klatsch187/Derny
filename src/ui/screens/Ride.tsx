@@ -14,7 +14,7 @@ import { Devices, startDemo } from '../components/Devices';
 import { Name } from '../components/Name';
 import { Sheet } from '../components/Sheet';
 import { paint, Velodrome, type Tone } from '../components/Velodrome';
-import { clock, minutes } from '../format';
+import { clock, hours } from '../format';
 import { useKeys, useSize } from '../hooks';
 import { IconBack, IconClose, IconMinus, IconPause, IconPlay, IconPlus, IconPopOut, IconSkip, IconSound } from '../icons';
 import { go } from '../router';
@@ -26,9 +26,9 @@ const span = (s: number) => (s % 60 === 0 && s >= 60 ? `${s / 60} min` : s < 60 
 const at = (s: Segment, ftp: number, bias: number): string => {
   const a = targetWatts(s.load, 0, ftp);
   const b = targetWatts(s.load, 1, ftp);
-  if (a === null || b === null) return 'free ride';
+  if (a === null || b === null) return 'free';
   const w = (x: number) => Math.round((x * bias) / 100);
-  return a === b ? `at ${w(a)} W` : `${w(a)} to ${w(b)} W`;
+  return a === b ? `${w(a)} W` : `${w(a)}–${w(b)} W`;
 };
 
 /** Colour says how hard the step is. Too slow and it goes out, too fast and it burns white. */
@@ -123,9 +123,18 @@ export function RideScreen({ session: s }: { session: RideSession }) {
           <IconClose />
         </button>
         <div class="ride-title">
-          {phase !== 'ready' && <h1>{s.workout.name}</h1>}
-          {active && <p class="tnum">{e.complete.value ? `${clock(e.ridden.value)} ridden` : `${clock(total - e.position.value)} to go`}</p>}
+          {phase !== 'ready' && <h1 class={active ? 'sr' : undefined}>{s.workout.name}</h1>}
+          {active && (
+            <p>
+              <b class="num tnum">{clock(e.complete.value ? e.ridden.value : total - e.position.value)}</b> {e.complete.value ? 'ridden' : 'left'}
+            </p>
+          )}
         </div>
+        {active && (
+          <button class="erg" role="switch" aria-checked={e.erg.value} aria-label="ERG: the trainer holds the target" onClick={() => e.setErg(!e.erg.value)}>
+            {e.erg.value ? 'ERG' : 'ERG off'}
+          </button>
+        )}
         <button class="icon-btn" aria-label={prefs.value.sound ? 'Turn sound off' : 'Turn sound on'} onClick={() => s.setSound(!prefs.value.sound)}>
           <IconSound on={prefs.value.sound} />
         </button>
@@ -155,8 +164,12 @@ export function RideScreen({ session: s }: { session: RideSession }) {
           {phase === 'armed' && (
             <div class="call">
               <p class="call-big num">Start pedalling</p>
-              <p>The clock starts with your first turn.</p>
-              {s.aim.value && <p>The trainer holds the watts, you hold the cadence.{prefs.value.cadenceLight && ' Too slow and the colour goes dark, too fast and it goes white.'}</p>}
+              {s.aim.value && prefs.value.cadenceLight && (
+                <p class="call-key">
+                  <i style={{ background: 'var(--ink)' }} /> faster
+                  <i style={{ background: 'var(--chalk)' }} /> slower
+                </p>
+              )}
             </div>
           )}
           {phase === 'running' && <Now s={s} />}
@@ -164,9 +177,9 @@ export function RideScreen({ session: s }: { session: RideSession }) {
             <div class="call">
               <p class="call-big num">Paused</p>
               <p>
-                {e.pauseReason.value === 'idle' && 'You stopped pedalling. Keep turning to continue.'}
-                {e.pauseReason.value === 'lost' && 'The trainer went quiet. The ride continues when it is back.'}
-                {e.pauseReason.value === 'manual' && `${clock(e.ridden.value)} ridden so far.`}
+                {e.pauseReason.value === 'idle' && 'Pedal to continue'}
+                {e.pauseReason.value === 'lost' && 'Waiting for the trainer'}
+                {e.pauseReason.value === 'manual' && `${clock(e.ridden.value)} ridden`}
               </p>
               <button class="btn" onClick={() => (ending.value = true)}>
                 End ride
@@ -176,11 +189,10 @@ export function RideScreen({ session: s }: { session: RideSession }) {
         </Velodrome>
       </div>
 
-      {active && <Totals s={s} />}
       {active && <Controls s={s} onEnd={() => (ending.value = true)} />}
       {active && trainer.value.state.value === 'reconnecting' && (
         <p class="ride-alert" role="alert">
-          Lost the trainer. Reconnecting, keep pedalling.
+          Trainer lost, reconnecting
         </p>
       )}
       {active && trainer.value.state.value === 'on' && trainer.value.problem.value && (
@@ -195,9 +207,9 @@ export function RideScreen({ session: s }: { session: RideSession }) {
       )}
 
       {ending.value && (
-        <Sheet title="End this ride?" onClose={() => (ending.value = false)}>
-          <p class="soft">
-            {clock(e.ridden.value)} ridden{e.complete.value ? ', workout complete' : `, ${clock(total - e.position.value)} left in the workout`}.
+        <Sheet title="End ride?" onClose={() => (ending.value = false)}>
+          <p class="soft tnum">
+            {clock(e.ridden.value)} ridden{!e.complete.value && `, ${clock(total - e.position.value)} left`}
           </p>
           <button class="btn btn-main" onClick={() => void finish()}>
             End and save
@@ -221,7 +233,7 @@ export function RideScreen({ session: s }: { session: RideSession }) {
               });
             }}
           >
-            Discard this ride
+            Discard
           </button>
         </Sheet>
       )}
@@ -251,7 +263,7 @@ function Ready({ s }: { s: RideSession }) {
         <Name>{s.workout.name}</Name>
       </h1>
       <p class="ready-meta">
-        {minutes(stats.seconds)}, load {Math.round(stats.load)}, FTP {s.ftp} W
+        {hours(stats.seconds)}, load {Math.round(stats.load)}
       </p>
       <Devices />
       <button class="btn btn-ink ready-go" disabled={!ready} onClick={() => s.start()}>
@@ -260,7 +272,7 @@ function Ready({ s }: { s: RideSession }) {
       {!ready && (
         <p class="small">
           <button class="link" onClick={startDemo}>
-            Try it with a demo trainer
+            Demo trainer
           </button>
         </p>
       )}
@@ -285,10 +297,10 @@ function Now({ s }: { s: RideSession }) {
           <b>{s.message.value}</b>
         ) : (
           <>
-            <b>{seg ? segmentName(seg, s.segments, s.ftp) : 'Workout complete'}</b>
+            <b>{seg ? segmentName(seg, s.segments, s.ftp) : 'Workout done'}</b>
             {seg?.reps && (
               <span>
-                {seg.rep} of {seg.reps}
+                {seg.rep}/{seg.reps}
                 {seg.sets ? `, set ${seg.set}` : ''}
               </span>
             )}
@@ -302,12 +314,12 @@ function Now({ s }: { s: RideSession }) {
       <div class="now-body">
         <p>
           <span class="now-mid num tnum">{hr ?? '–'}</span>
-          <small>{hr ? `bpm, zone ${heartZone(hr, profile.value.maxHr)}` : strap.value.silent.value ? (strap.value.watch.value ? 'open Broadcast HR' : 'no skin contact') : 'bpm'}</small>
+          <small>{hr ? `bpm Z${heartZone(hr, profile.value.maxHr)}` : strap.value.silent.value ? (strap.value.watch.value ? 'open Broadcast HR' : 'no skin contact') : 'bpm'}</small>
         </p>
         {aim ? (
           <p>
             <span class="now-mid num tnum">{s.power.value ?? '–'}</span>
-            <small>W, target {Math.round(target!)}</small>
+            <small>of {Math.round(target!)} W</small>
           </p>
         ) : (
           <p>
@@ -316,9 +328,7 @@ function Now({ s }: { s: RideSession }) {
           </p>
         )}
       </div>
-      <p class="now-next">
-        {next ? `Then ${span(next.duration)} ${at(next, s.ftp, e.bias.value)}` : seg ? 'Last step' : 'Keep spinning, or end the ride'}
-      </p>
+      {seg && <p class="now-next">{next ? `Next ${span(next.duration)}, ${at(next, s.ftp, e.bias.value)}` : 'Last step'}</p>}
     </div>
   );
 }
@@ -336,17 +346,17 @@ function Legs({ s, aim }: { s: RideSession; aim: Range }) {
       <Gauge rpm={rpm} aim={aim} />
       <p class="now-target" role="status">
         {s.engine.easing.value ? (
-          <b>Lighter for a moment, spin up</b>
+          <b>Spin up</b>
         ) : pace === 'slow' ? (
-          <>
-            <Arrow /> <b>Faster</b>, at least {aim.from}
-          </>
+          <b>
+            <Arrow /> Faster
+          </b>
         ) : pace === 'fast' ? (
-          <>
-            <Arrow down /> <b>Slower</b>, at most {aim.to}
-          </>
+          <b>
+            <Arrow down /> Slower
+          </b>
         ) : (
-          `hold ${aim.from} to ${aim.to} rpm`
+          `${aim.from}–${aim.to} rpm`
         )}
       </p>
     </div>
@@ -362,7 +372,7 @@ function Power({ s, target }: { s: RideSession; target: number | null }) {
         {s.power.value ?? '–'}
       </p>
       {target !== null && <Needle power={s.power.value} target={target} />}
-      <p class="now-target">{target === null ? `watts at ${s.engine.grade.value.toFixed(1)}% grade` : `watts, target ${Math.round(target)}`}</p>
+      <p class="now-target">{target === null ? 'W' : `of ${Math.round(target)} W`}</p>
     </div>
   );
 }
@@ -394,26 +404,6 @@ function Needle({ power, target }: { power: number | null; target: number }) {
     <span class="needle" aria-hidden="true">
       <i style={{ left: `${50 + off * 50}%` }} />
     </span>
-  );
-}
-
-function Totals({ s }: { s: RideSession }) {
-  const t = s.totals.value;
-  const items: [string | number, string][] = [
-    [t.power, 'W average'],
-    [t.np, 'W normalized'],
-    [t.load, 'load'],
-    [t.kcal, 'kcal'],
-  ];
-  return (
-    <dl class="ride-totals">
-      {items.map(([v, label]) => (
-        <div key={label}>
-          <dd class="num tnum">{v}</dd>
-          <dt>{label}</dt>
-        </div>
-      ))}
-    </dl>
   );
 }
 
@@ -453,20 +443,15 @@ function Controls({ s, onEnd }: { s: RideSession; onEnd(): void }) {
           <IconSkip />
         </button>
       </div>
-      <div class="ride-extra">
-        <button class="erg" role="switch" aria-checked={e.erg.value} onClick={() => e.setErg(!e.erg.value)}>
-          <span>{e.erg.value ? 'Trainer holds the target' : 'You choose the grade'}</span>
-        </button>
-        {s.simulated && (
-          <div class="choice demo-speed" role="group" aria-label="Demo speed">
-            {[1, 10, 60].map((r) => (
-              <button key={r} aria-pressed={demo.trainer.rate.value === r} onClick={() => (demo.trainer.rate.value = r)}>
-                {r}x
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {s.simulated && (
+        <div class="choice demo-speed" role="group" aria-label="Demo speed">
+          {[1, 10, 60].map((r) => (
+            <button key={r} aria-pressed={demo.trainer.rate.value === r} onClick={() => (demo.trainer.rate.value = r)}>
+              {r}x
+            </button>
+          ))}
+        </div>
+      )}
     </footer>
   );
 }
@@ -506,7 +491,7 @@ function Mini({ s }: { s: RideSession }) {
       {aim ? (
         <p class="pip-lead num tnum">
           {s.cadence.value ?? '–'}
-          <small> rpm, {pace === 'slow' ? 'faster' : pace === 'fast' ? 'slower' : `${aim.from} to ${aim.to}`}</small>
+          <small> rpm{pace === 'slow' ? ', faster' : pace === 'fast' ? ', slower' : ''}</small>
         </p>
       ) : (
         <p class="pip-lead num tnum">

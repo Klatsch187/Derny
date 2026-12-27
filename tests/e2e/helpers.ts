@@ -61,6 +61,6 @@ export async function endAndSave(page: Page) {
   await page.getByRole('button', { name: 'End ride' }).last().click();
   await seconds(page, 0.1);
   await page.getByRole('button', { name: 'End and save' }).click();
-  await expect(page.getByRole('button', { name: 'Save .fit' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '.fit' })).toBeVisible();
   await seconds(page, 0.1);
 }

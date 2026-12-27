@@ -6,8 +6,8 @@ import { LIBRARY } from '../../lib/workout/library';
 import { tryParse } from '../../lib/workout/parse';
 import { planStats } from '../../lib/workout/plan';
 import type { Workout } from '../../lib/workout/types';
+import { Amount } from '../components/SessionRow';
 import { MiniPlan } from '../components/Velodrome';
-import { minutes } from '../format';
 import { IconPlus } from '../icons';
 import { go, href } from '../router';
 import { toast } from '../toast';
@@ -55,7 +55,7 @@ export function Workouts() {
         <h1>Workouts</h1>
         <div class="actions">
           <button class="btn btn-line" onClick={() => input.current!.click()}>
-            Import files
+            Import
           </button>
           <a class="btn btn-main" href={href('/workouts/new')}>
             <IconPlus />
@@ -79,16 +79,14 @@ export function Workouts() {
           {p}
         </p>
       ))}
-      <section>
-        <h2>Mine</h2>
-        {myWorkouts.value.length ? (
+      {myWorkouts.value.length > 0 && (
+        <section>
+          <h2>Mine</h2>
           <Rows list={myWorkouts.value} />
-        ) : (
-          <p class="soft">Write a workout in a few lines of text, or import .zwo, .erg and .mrc files from Zwift, TrainerDay or your coach.</p>
-        )}
-      </section>
+        </section>
+      )}
       <section>
-        <h2>Included</h2>
+        <h2 class={myWorkouts.value.length ? undefined : 'sr'}>Included</h2>
         <Rows list={LIBRARY} />
       </section>
     </div>
@@ -117,7 +115,7 @@ function Row({ w }: { w: Workout }) {
         {stats ? <MiniPlan segments={segments} ftp={ftp} zone={stats.zone} /> : <span class="mini" />}
         <span class="row-text">
           <b>{w.name}</b>
-          <span class="soft">{stats ? `${minutes(stats.seconds)}, load ${Math.round(stats.load)}` : 'Needs fixing'}</span>
+          <span class="row-numbers">{stats ? <Amount minutes={stats.seconds / 60} load={Math.round(stats.load)} /> : 'Needs fixing'}</span>
         </span>
       </a>
     </li>
