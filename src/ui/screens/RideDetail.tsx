@@ -3,13 +3,14 @@ import { STRAVA_CONNECTION } from '../../lib/features';
 import { encodeCsv } from '../../lib/files/csv';
 import { encodeFit } from '../../lib/files/fit';
 import { saveFile, slug } from '../../lib/files/save';
+import { changeBy, lessonOf } from '../../lib/fitness/now';
 import { dayKey } from '../../lib/metrics/form';
 import { hm } from '../../lib/span';
 import { PEAK_DURATIONS } from '../../lib/metrics/power';
 import { HEART_ZONES, POWER_ZONES } from '../../lib/metrics/zones';
 import { rateRide } from '../../lib/plan/live';
 import type { Streams } from '../../lib/ride/engine';
-import { ftpFromTest } from '../../lib/ride/summary';
+import { ftpFromTest, trusted } from '../../lib/ride/summary';
 import type { Ride, RideData } from '../../lib/ride/types';
 import { deleteRide, findRide, findWorkout, profile, putRide, realRides, rideData, saveProfile, updateRide } from '../../lib/store/state';
 import type { Segment } from '../../lib/workout/types';
@@ -19,7 +20,7 @@ import { EffortPicker } from '../components/Effort';
 import { Facts, Fold } from '../components/Facts';
 import { Name } from '../components/Name';
 import { SendToStrava, StravaState } from '../components/SendToStrava';
-import { asksFor, Taught } from '../components/Taught';
+import { asksFor, Keep, Taught } from '../components/Taught';
 import { Velodrome } from '../components/Velodrome';
 import { ZoneBars } from '../components/ZoneBars';
 import { clock, day, one, time } from '../format';
@@ -59,7 +60,7 @@ export function RideDetail({ id }: { id: string }) {
     void rideData(id).then((d) => setData(d ?? null));
   }, [id]);
 
-  const streams = data?.streams;
+  const streams = useMemo(() => data && ride && trusted(data.streams, ride.pauses).streams, [ride?.id, data]);
   const segments = useMemo(() => (ride && streams ? lapSegments(ride, streams) : []), [ride?.id, streams]);
   const trail = useMemo(() => (ride && streams ? trailOf(streams, ride.ftp) : []), [ride?.id, streams]);
 
@@ -187,18 +188,25 @@ export function RideDetail({ id }: { id: string }) {
 
 const share = (x: number | null | undefined) => (x === null || x === undefined ? null : `${Math.round(x * 100)}%`);
 
+/** What a test has shown, and what has become of the FTP. */
 function TestResult({ ride }: { ride: Ride }) {
   const r = ftpFromTest(ride.test!, ride.summary);
-  const now = profile.value.ftp;
+  const { ftp: now, learn } = profile.value;
+  const change = changeBy(ride.id);
+  const counts = lessonOf(ride.id)?.because.test !== undefined;
   if (!r) return <p class="notice">Too short to set your FTP</p>;
   return (
     <div class="notice">
       <p>
-        <b>FTP {r.ftp} W</b>
+        <b>{change?.from ? `FTP ${change.ftp} W, was ${change.from}` : `FTP ${r.ftp} W`}</b>
         <br />
-        <span class="soft">{r.basis}</span>
+        <span class="soft">
+          {change && change.ftp !== r.ftp ? `Test: ${r.ftp} W, ${r.basis}. Your other rides count too.` : r.basis}
+          {!counts && '. Only counts if it was all you had'}
+        </span>
       </p>
-      {r.ftp !== now && (
+      <Keep ride={ride} />
+      {r.ftp !== now && (learn === false || !counts) && (
         <button class="btn btn-main btn-small" onClick={() => void saveProfile({ ftp: r.ftp, set: true }, { by: 'test', ride: ride.id, from: now }).then(() => toast(`FTP is now ${r.ftp} W`))}>
           Use {r.ftp} W
         </button>

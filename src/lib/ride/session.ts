@@ -9,7 +9,7 @@ import type { Range, Segment, Workout } from '../workout/types';
 import { aimFor, Pacer, TOO_SHORT, TYPICAL, usualCadence, type Pace } from './cadence';
 import { cues, spokenStep } from './cues';
 import { RideEngine, type EngineSnapshot } from './engine';
-import { summarize, summarizeLaps } from './summary';
+import { summarize, summarizeLaps, trusted } from './summary';
 import type { Ride, RideData } from './types';
 
 /** Milliseconds that can run faster than real time, for the demo. */
@@ -298,7 +298,8 @@ export class RideSession {
 async function saveRide(workout: Workout, ftp: number, e: EngineSnapshot, rr: number[], rrCount: number[], isDemo: boolean): Promise<string> {
   const segments = expand(parseProgram(workout.text));
   const { maxHr, weight } = profile.value;
-  const laps = summarizeLaps(e.laps, segments, e.streams, ftp, aimsOf(workout, segments, ftp));
+  const { streams, lost } = trusted(e.streams, e.pauses);
+  const laps = summarizeLaps(e.laps, segments, streams, ftp, aimsOf(workout, segments, ftp));
   const ride: Ride = {
     id: newId(),
     startedAt: e.startedAt,
@@ -312,7 +313,7 @@ async function saveRide(workout: Workout, ftp: number, e: EngineSnapshot, rr: nu
     demo: isDemo,
     laps,
     pauses: e.pauses,
-    summary: summarize(e.streams, laps, { ftp, maxHr, weight }),
+    summary: { ...summarize(streams, laps, { ftp, maxHr, weight }), lost },
     updatedAt: Date.now(),
   };
   const data: RideData = { id: ride.id, streams: e.streams, ...(rr.length ? { rr, rrCount } : {}) };

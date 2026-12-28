@@ -55,6 +55,23 @@ test('asks how hard a ride was, moves the FTP, and takes that back', async ({ ap
   await expect(page.getByLabel('FTP')).toHaveValue('200');
 });
 
+test('leaves out the heart rate of a sensor that counts the pedal strokes', async ({ app: page }) => {
+  await writeWorkout(page, 'Steady', '5m 60%\n9m 88%');
+  await page.getByRole('button', { name: 'Ride this' }).click();
+  await connect(page, 'KICKR');
+  await connect(page, 'Heart rate');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.evaluate(() => window.fake.pedal(90));
+  for (const [bpm, minutes] of [[120, 5], [150, 3], [90, 4], [152, 2]] as const) {
+    await page.evaluate((x) => (window.fake.strap.bpm = x), bpm);
+    await seconds(page, minutes * 60);
+  }
+  await seconds(page, 2);
+  await endAndSave(page);
+  await expect(page.locator('.chart').first()).toContainText('Heart rate, 5 min left out');
+  await expect(page.locator('.detail-side .facts').last()).toContainText(/13\dbpm15\dbpm max/);
+});
+
 test('shows the fitness in detail, also from rides of an older version', async ({ app: page }) => {
   await page.goto('/#/fitness');
   await expect(page.getByRole('button', { name: 'My numbers' })).toBeVisible();

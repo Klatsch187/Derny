@@ -20,6 +20,7 @@ export function FitnessAbout() {
         <li>
           3 to 4 beats more or less from day to day <Src to="https://doi.org/10.1249/MSS.0000000000002968">are normal</Src>.
         </li>
+        <li>Too slow to be true, for example a watch that counts your pedal strokes: left out.</li>
       </Part>
       <Part title="Effort">
         <li>Harder than it should be: lower FTP. Easier: higher.</li>
@@ -28,7 +29,8 @@ export function FitnessAbout() {
         </li>
       </Part>
       <Part title="Tests">
-        <li>A ramp test counts more than a normal ride. Best efforts count as proof.</li>
+        <li>A ramp test counts more than a normal ride. The FTP changes at once, but never beyond what the test showed.</li>
+        <li>Best efforts count as proof.</li>
         <li>After 10 days without a ride, the FTP sinks slowly.</li>
       </Part>
       <Part title="Races">

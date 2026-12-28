@@ -357,7 +357,7 @@ test('picks up a ride that was cut off', async ({ app: page }) => {
   await expect(page.getByText('stopped at')).toBeHidden();
 });
 
-test('suggests a new FTP after a ramp test', async ({ app: page }) => {
+test('takes over a new FTP after a ramp test', async ({ app: page }) => {
   await page.goto('/#/workouts/ftp-ramp');
   await page.getByRole('button', { name: 'Ride this' }).click();
   await connect(page, 'KICKR');
@@ -367,9 +367,10 @@ test('suggests a new FTP after a ramp test', async ({ app: page }) => {
   await page.evaluate(() => window.fake.stop());
   await seconds(page, 8);
   await endAndSave(page);
-  await expect(page.getByText(/^FTP 21\d W/)).toBeVisible();
-  await page.getByRole('button', { name: /^Use 21\d W$/ }).click();
-  await expect(page.getByRole('button', { name: /^Use 21\d W$/ })).toHaveCount(0);
+  await expect(page.getByText(/^FTP 21\d W, was 200/)).toBeVisible();
+  await page.getByRole('button', { name: 'Keep 200 W' }).click();
+  await expect(page.getByText('FTP is back at 200 W')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Use|Keep) \d+ W$/ })).toHaveCount(0);
 });
 
 test('lets the rider take over from the target', async ({ app: page }) => {

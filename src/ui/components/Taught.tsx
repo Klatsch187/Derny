@@ -33,6 +33,17 @@ const isNewest = (r: Ride) => realRides.value[0]?.id === r.id;
 /** Whether it is time to ask how hard the ride was. */
 export const asksFor = (r: Ride) => !r.demo && !r.effort && isNewest(r) && Date.now() - r.startedAt < 3 * DAY && r.summary.seconds >= ENOUGH;
 
+/** The way back to the FTP from before the ride, as long as nothing newer has moved it. */
+export function Keep({ ride }: { ride: Ride }) {
+  const change = changeBy(ride.id);
+  if (!change?.from || !isNewest(ride) || profile.value.ftp !== change.ftp) return null;
+  return (
+    <button class="btn btn-small btn-line" onClick={() => void undoChange(ride.id).then(() => toast(`FTP is back at ${change.from} W`))}>
+      Keep {change.from} W
+    </button>
+  );
+}
+
 /** Right after a ride: how hard it was, how it compares with what was expected, and what changes because of it. */
 export function Taught({ ride }: { ride: Ride }) {
   if (ride.demo) return null;
@@ -65,11 +76,7 @@ export function Taught({ ride }: { ride: Ride }) {
         ]}
       />
       {[...remarks(lesson), next].map((x) => x && <p key={x}>{x}</p>)}
-      {newest && change?.from && p.ftp === change.ftp && (
-        <button class="btn btn-small btn-line" onClick={() => void undoChange(ride.id).then(() => toast(`FTP is back at ${change.from} W`))}>
-          Keep {change.from} W
-        </button>
-      )}
+      <Keep ride={ride} />
       {idea && (
         <button class="btn btn-small btn-line" onClick={() => void saveProfile({ ftp: idea }, { by: 'rides' }).then(() => toast(`FTP is now ${idea} W`))}>
           Use {idea} W

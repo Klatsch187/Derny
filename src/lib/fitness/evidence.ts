@@ -28,6 +28,7 @@ export function heartAt(s: Streams, ftp: number): Evidence['heartAt'] {
   const between = (a: number, b: number) => (long[b]! - long[a]!) / Math.max(1, b - a);
   const out: Evidence['heartAt'] = [];
   let follow = watts[0] ?? 0; // the power that the heart is answering to
+  let strokes = 0; // how much of the last minute the heart beat as fast as the legs turned
   let from = -1;
   let sum = [0, 0];
   const close = (i: number) => {
@@ -38,7 +39,9 @@ export function heartAt(s: Streams, ftp: number): Evidence['heartAt'] {
   const end = Math.min(watts.length, LAST);
   for (let i = 0; i < end; i++) {
     follow += (watts[i]! - follow) / LAG;
-    let steady = i >= FIRST && !!s.heart[i] && (s.cadence[i] ?? 60) > 40;
+    strokes += (+(Math.abs((s.heart[i] ?? 0) - (s.cadence[i] ?? 0)) <= 4) - strokes) / 60;
+    // A watch may count the pedal strokes instead of the heartbeats, even through a whole ride.
+    let steady = i >= FIRST && !!s.heart[i] && (s.cadence[i] ?? 60) > 40 && strokes < 0.5;
     if (steady) {
       let lo = Infinity;
       let hi = 0;

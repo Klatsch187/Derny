@@ -1,10 +1,9 @@
 import { computed } from '@preact/signals';
 import { dayKey } from '../metrics/form';
-import { ftpFromTest } from '../ride/summary';
+import { ftpFromTest, reread } from '../ride/summary';
 import type { Ride } from '../ride/types';
 import { activities, findRide, plan, profile, putProfile, putRide, realRides, rideData, saveProfile } from '../store/state';
 import { DEFAULT_PROFILE } from '../store/types';
-import { evidenceOf } from './evidence';
 import { follow, learn, type Fitness, type Lesson, type Rider, type Said, type Seen } from './learn';
 
 /** The rider's fitness as Derny sees it now, and how a new ride moves the numbers that training is based on. */
@@ -28,7 +27,7 @@ const testOf = (r: Ride): Seen['test'] => {
   if (!kind || !result) return undefined;
   const { ftpHistory, maxHr } = profile.value;
   const day = dayKey(new Date(r.startedAt));
-  const used = ftpHistory.some((h) => h.ftp === result.ftp && (h.ride === r.id || (!h.at && h.date === day)));
+  const used = ftpHistory.some((h) => h.by !== 'rides' && h.ftp === result.ftp && (h.ride === r.id || (!h.at && h.date === day)));
   return { ftp: result.ftp, kind, sure: used || (r.effort ?? 0) >= 9 || (r.summary.evidence?.top ?? 0) >= 0.92 * maxHr };
 };
 
@@ -77,6 +76,18 @@ const endOf = (r: Ride) => r.startedAt + r.summary.seconds * 1000;
 const JUMP = 15;
 
 /**
+ * Where the FTP goes after a ride: step by step, but after a test at once. Then it never goes beyond what the test has
+ * shown, because nobody trains better with more than they can do.
+ */
+function nextFtp(ride: Ride, now: number, sure: boolean): number {
+  const f = fitness.value;
+  if (!ride.test) return follow(now, f, sure) ?? now;
+  // One that was cut short says nothing.
+  if (lessonOf(ride.id)?.because.test === undefined) return now;
+  return follow(now, { ...f, ftp: Math.min(f.ftp, testOf(ride)!.ftp) }, false) ?? now;
+}
+
+/**
  * Takes the newest ride into account. It can be called again when the rider has said how hard the ride was: then the
  * result replaces the first one instead of adding to it.
  */
@@ -86,18 +97,18 @@ export async function learnFrom(id: string): Promise<void> {
   const p = profile.value;
   const top = ride.summary.evidence?.top ?? 0;
   if (top > p.maxHr && top <= p.maxHr + JUMP) await saveProfile({ maxHr: top });
-  if (p.learn === false || ride.test) return;
+  if (p.learn === false) return;
   const mine = changeBy(id);
-  // The rider knows better: a number typed in after the ride stays.
-  if (p.ftpHistory.some((h) => !h.by && (h.at ?? 0) >= endOf(ride) && h.at! >= (mine?.at ?? 0))) return;
+  // The rider knows better: a number that they have chosen after the ride stays.
+  if (p.ftpHistory.some((h) => h.by !== 'rides' && (h.at ?? 0) >= endOf(ride) && h.at! >= (mine?.at ?? 0))) return;
   // Something newer has moved the FTP since.
   if (mine && p.ftp !== mine.ftp) return;
   const base = mine?.from ?? p.ftp;
   // Without any other entry the FTP is the number that Derny started with. A guess isn't worth more: both make way at once.
   const sure = p.ftpHistory.some((h) => h.ride !== id && !h.guess);
-  const next = follow(base, fitness.value, sure) ?? base;
+  const next = nextFtp(ride, base, sure);
   if (next === p.ftp) return;
-  if (next !== base) return saveProfile({ ftp: next }, { by: 'rides', ride: id, from: base });
+  if (next !== base) return saveProfile({ ftp: next, ...(ride.test ? { set: true } : {}) }, { by: 'rides', ride: id, from: base });
   // On second thoughts it stays as it was.
   await putProfile({ ...p, ftp: base, ftpHistory: p.ftpHistory.filter((h) => h.ride !== id), updatedAt: Date.now() });
 }
@@ -111,13 +122,13 @@ export async function undoChange(id: string) {
   await putProfile({ ...p, ftp: c.from, ftpHistory: [...p.ftpHistory.filter((h) => h.ride !== id), { date: dayKey(new Date(now)), ftp: c.from, at: now }], updatedAt: now });
 }
 
-/** Works out what older rides say about the fitness. Stays on this device, so that nothing has to be sent again. */
+/** Works out what older rides say, as far as Derny has learned to read them since. Stays on this device, so that nothing has to be sent again. */
 export async function catchUp() {
   for (const r of realRides.value) {
-    if (r.summary.evidence?.top !== undefined) continue;
+    if (r.summary.lost !== undefined) continue;
     const data = await rideData(r.id);
     const now = findRide(r.id);
-    if (data && now) await putRide({ ...now, summary: { ...now.summary, evidence: evidenceOf(data.streams, now.ftp) } }, null, false);
+    if (data && now) await putRide(reread(now, data.streams), null, false);
   }
 }
 

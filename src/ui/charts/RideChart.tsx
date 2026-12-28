@@ -47,7 +47,7 @@ export function RideChart({ streams, laps, summary, ftp }: { streams: Streams; l
     y0 += 26 + height + 14;
   };
   add('power', 'Power', 'W', 200, 0, Math.max(ftp * 1.15, ...bins.power.map((p) => p ?? 0), ...bins.target.map((p) => p ?? 0)) * 1.04);
-  if (heart.length) add('heart', 'Heart rate', 'bpm', 104, Math.floor((Math.min(...heart) - 6) / 10) * 10, Math.max(...heart) + 6);
+  if (heart.length) add('heart', summary.lost ? `Heart rate, ${Math.round(summary.lost / 60)} min left out` : 'Heart rate', 'bpm', 104, Math.floor((Math.min(...heart) - 6) / 10) * 10, Math.max(...heart) + 6);
   if (cadence.length) add('cadence', 'Cadence', 'rpm', 74, Math.min(60, Math.min(...cadence) - 4), Math.max(100, ...cadence) + 4);
   const total = y0 + 16;
   const step = timeStep(n, width);

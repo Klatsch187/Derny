@@ -148,7 +148,7 @@ See a doctor first if you have a heart, kidney or metabolic condition, or get ch
 
 ![The fitness page on a laptop, with sample data](docs/fitness.png)
 
-After each ride Derny compares your heart rate, how hard it was and what you held with what it expected. The FTP follows by +3% or −4% per ride at most, a guess faster. You can undo each step on the ride's page, or switch it off in the settings. A slow heart with heavy legs means tired, so it doesn't count.
+After each ride Derny compares your heart rate, how hard it was and what you held with what it expected. The FTP follows by +3% or −4% per ride at most, a guess faster. After a test it changes at once, but never beyond what the test showed. You can undo each step on the ride's page, or switch it off in the settings. A slow heart with heavy legs means tired, so it doesn't count.
 
 With made-up riders, a guess that was 15% wrong was about 3% off after twelve weeks ([`tests/unit/fitness.test.ts`](tests/unit/fitness.test.ts)). Real riders are messier.
 
@@ -191,6 +191,7 @@ Uninstalling the app or clearing the site data deletes your rides. The app, the 
 | FTP | from heart rate, effort, best efforts and tests, each weighted by how much it says (Kalman filter) |
 | Form | average daily load over 42 days minus the one over 7 days |
 | HRV | RMSSD, without missed and extra beats |
+| Heart rate | without the parts that can't be right, because the same ride showed 20 bpm more at fewer watts. Exports keep them |
 | Heart drift | change of power per heartbeat from the first to the second half |
 | VO2 max | from the power for 5 min and your weight, formula by Sitko and others (2021) |
 | Endurance | how fast power falls beyond an hour, from your longest ride and your hours a week |
