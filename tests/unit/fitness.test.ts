@@ -145,6 +145,18 @@ describe('Learning from rides', () => {
     expect(learn(rider, [{ ...seen(easy, 200, body, 1), evidence: e }], said).beats).toBe(0);
   });
 
+  it('keeps nothing of the pedal strokes next to the right heart rate', () => {
+    for (const rpm of [80, 90, 100]) {
+      const s = rideOf(easy, 200, body, 0, random(1));
+      const right = s.heart;
+      s.cadence = s.cadence.map((c) => c! - 88 + rpm);
+      s.heart = right.map((h, i) => (i >= 420 && i < 2100 ? s.cadence[i]! : h));
+      const { heartAt } = evidenceOf(s, 200);
+      expect(heartAt.length).toBeGreaterThan(1);
+      for (const [, bpm, minute] of heartAt) expect(Math.abs(bpm - right[minute * 60]!), `${rpm} rpm, minute ${minute}`).toBeLessThan(5);
+    }
+  });
+
   it('moves the FTP in small steps, and only when it is worth it', () => {
     const f = (ftp: number, doubt: number) => ({ ftp, doubt }) as Fitness;
     expect(follow(200, f(202, 0.04), true)).toBeNull();
