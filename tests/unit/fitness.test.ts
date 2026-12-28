@@ -136,6 +136,27 @@ describe('Learning from rides', () => {
     expect(f.ftp).toBeCloseTo(200, 0);
   });
 
+  it('does not take a watch that counts the pedal strokes for a slow heart', () => {
+    const s = rideOf(easy, 200, body, 0, random(1));
+    s.cadence = s.cadence.map((c) => c! + 12);
+    s.heart = s.cadence.map((c, i) => c! + (i % 3) - 1);
+    const e = evidenceOf(s, 200);
+    expect(e.heartAt).toEqual([]);
+    expect(learn(rider, [{ ...seen(easy, 200, body, 1), evidence: e }], said).beats).toBe(0);
+  });
+
+  it('keeps nothing of the pedal strokes next to the right heart rate', () => {
+    for (const rpm of [80, 90, 100]) {
+      const s = rideOf(easy, 200, body, 0, random(1));
+      const right = s.heart;
+      s.cadence = s.cadence.map((c) => c! - 88 + rpm);
+      s.heart = right.map((h, i) => (i >= 420 && i < 2100 ? s.cadence[i]! : h));
+      const { heartAt } = evidenceOf(s, 200);
+      expect(heartAt.length).toBeGreaterThan(1);
+      for (const [, bpm, minute] of heartAt) expect(Math.abs(bpm - right[minute * 60]!), `${rpm} rpm, minute ${minute}`).toBeLessThan(5);
+    }
+  });
+
   it('moves the FTP in small steps, and only when it is worth it', () => {
     const f = (ftp: number, doubt: number) => ({ ftp, doubt }) as Fitness;
     expect(follow(200, f(202, 0.04), true)).toBeNull();
@@ -240,19 +261,48 @@ describe('A new ride', () => {
     expect(state.profile.value.ftp).toBeLessThanOrEqual(Math.round(one * 1.03));
   });
 
+  const ramp = (minute: number, extra: object = {}) => ({ test: 'ramp', summary: { seconds: 700, load: 10, peaks: { 60: minute }, evidence: { heartAt: [], strain: 1, gaveWay: 0, top: 130 } }, ...extra }) as unknown as Partial<Ride>;
+
+  it('takes over the FTP after a test at once, but never more than the test has shown', async () => {
+    await put('a', 2, easy, { effort: 2 });
+    const before = state.profile.value.ftp;
+    await put('t', 3, easy, ramp(320, { effort: 10 }));
+    const { ftp } = state.profile.value;
+    expect(ftp).toBeGreaterThan(before * 1.05);
+    expect(ftp).toBeLessThanOrEqual(240);
+    expect(changeBy('t')).toMatchObject({ from: before, ftp });
+    await undoChange('t');
+    await rateRide('t', 9);
+    expect(state.profile.value.ftp).toBe(before);
+    // Everything before it said more, but this was the limit.
+    await put('u', 5, easy, ramp(240, { effort: 10 }));
+    expect(fitness.value.ftp).toBeGreaterThan(182);
+    expect(state.profile.value.ftp).toBe(180);
+    await state.saveProfile({ learn: false });
+    await put('v', 7, easy, ramp(320, { effort: 10 }));
+    expect(state.profile.value.ftp).toBe(180);
+  });
+
   it('judges a test by whether it was everything, and ignores marks for a few minutes of riding', async () => {
-    const ramp = (extra: object) => ({ test: 'ramp', summary: { seconds: 700, load: 10, peaks: { 60: 150 }, evidence: { heartAt: [], strain: 1, gaveWay: 0, top: 130 } }, ...extra }) as unknown as Partial<Ride>;
     await put('a', 2, easy, { effort: 2 });
     const before = fitness.value.ftp;
-    await put('t', 3, easy, ramp({}));
+    const used = state.profile.value.ftp;
+    await put('t', 3, easy, ramp(150));
     expect(fitness.value.tests).toBe(0);
     expect(fitness.value.ftp).toBeCloseTo(before, 0);
+    expect(state.profile.value.ftp).toBe(used);
     await rateRide('t', 10);
     expect(fitness.value.tests).toBe(1);
     expect(fitness.value.ftp).toBeLessThan(before - 20);
+    expect(state.profile.value.ftp).toBe(113);
+    // The number that Derny has taken over is no reason to believe the test.
     await rateRide('t', 4);
+    expect(fitness.value.tests).toBe(0);
+    expect(state.profile.value.ftp).toBe(used);
     await state.saveProfile({ ftp: 113 }, { by: 'test', ride: 't', from: 200 }); // “Use 113 W”
     expect(fitness.value.tests).toBe(1);
+    await rateRide('t', 5);
+    expect(state.profile.value.ftp).toBe(113);
     const count = fitness.value.ratings;
     await put('s', 5, '4m 60%', { effort: 9 });
     expect(fitness.value.ratings).toBe(count);
@@ -276,16 +326,27 @@ describe('A new ride', () => {
     expect(state.profile.value.maxHr).toBe(189);
   });
 
-  it('works out what older rides say', async () => {
+  it('works out what older rides say, without the heart rate that can’t be right', async () => {
     await put('a', 2, threshold);
     const r = state.findRide('a')!;
     const { evidence: _, ...summary } = r.summary;
     await state.putRide({ ...r, summary }, null);
     expect(fitness.value.beats).toBe(0);
     await catchUp();
-    expect(state.findRide('a')!.summary.evidence).toEqual(r.summary.evidence);
-    expect(state.findRide('a')!.updatedAt).toBe(r.updatedAt);
+    expect(state.findRide('a')).toMatchObject({ updatedAt: r.updatedAt, summary: { evidence: r.summary.evidence, lost: 0 } });
     expect(fitness.value.beats).toBe(1);
+
+    const { streams } = (await state.rideData('a'))!;
+    const heart = streams.heart.map((h, i) => (i >= 1200 && i < 1800 ? streams.cadence[i]! : h));
+    const lap = { name: '', zone: 4, start: 1300, end: 1500, target: 200, power: 200, cadence: 90, heart: 90 };
+    await state.putRide({ ...r, laps: [lap] }, { id: 'a', streams: { ...streams, heart } });
+    await catchUp();
+    const again = state.findRide('a')!;
+    expect(again.summary.lost).toBeGreaterThanOrEqual(600);
+    expect(again.summary.heart).toBeGreaterThan(120);
+    expect(again.laps[0]!.heart).toBeNull();
+    // What was recorded stays as it was.
+    expect((await state.rideData('a'))!.streams.heart).toEqual(heart);
   });
 });
 

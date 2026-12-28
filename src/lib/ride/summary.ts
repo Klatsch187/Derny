@@ -1,5 +1,5 @@
 import { evidenceOf } from '../fitness/evidence';
-import { drift, heartRateRecovery } from '../metrics/heart';
+import { believable, drift, heartRateRecovery } from '../metrics/heart';
 import {
   bestEfforts,
   fillGaps,
@@ -19,8 +19,8 @@ import {
 import { keyZone, segmentName, segmentZone } from '../workout/plan';
 import type { Range, Segment } from '../workout/types';
 import { cadenceHeld } from './cadence';
-import type { Lap, Streams } from './engine';
-import type { RideLap, RideSummary } from './types';
+import type { Lap, Pause, Streams } from './engine';
+import type { Ride, RideLap, RideSummary } from './types';
 
 export const TRACE_POINTS = 180;
 
@@ -56,21 +56,27 @@ export function onTarget(watts: number[], target: Stream): number | null {
 }
 
 const round = (v: number | null) => (v === null ? null : Math.round(v));
+const average = (s: Stream, l: { start: number; end: number }) => round(meanOf(s.slice(l.start, l.end)));
+
+/** What the numbers are made from: the ride without heart rate that can't be right. What was recorded stays as it is. */
+export function trusted(streams: Streams, pauses: Pause[]): { streams: Streams; lost: number } {
+  const { heart, lost } = believable(streams, pauses);
+  return { streams: { ...streams, heart }, lost };
+}
 
 export function summarizeLaps(laps: Lap[], segments: Segment[], streams: Streams, ftp: number, aims: Range[] = []): RideLap[] {
   return laps.map((l) => {
     const seg = l.segment === null ? null : (segments[l.segment] ?? null);
     const aim = l.segment === null ? undefined : aims[l.segment];
-    const part = (s: Stream) => round(meanOf(s.slice(l.start, l.end)));
     return {
       name: seg ? segmentName(seg, segments, ftp) : 'Extra time',
       zone: seg ? segmentZone(seg, ftp) : 1,
       start: l.start,
       end: l.end,
-      target: part(streams.target),
-      power: part(streams.power),
-      cadence: part(streams.cadence),
-      heart: part(streams.heart),
+      target: average(streams.target, l),
+      power: average(streams.power, l),
+      cadence: average(streams.cadence, l),
+      heart: average(streams.heart, l),
       ...(aim ? { aim } : {}),
     };
   });
@@ -89,15 +95,35 @@ function rideZone(laps: RideLap[], powerZones: number[]): number {
   return keyZone(covered >= total * 0.6 ? planned : powerZones);
 }
 
+/** Everything that comes from the heart rate. */
+function pulse(streams: Streams, laps: RideLap[], who: { ftp: number; maxHr: number }) {
+  const { heart } = streams;
+  const any = heart.some((h) => h);
+  // An effort is a tempo-or-harder block of at least 30 s followed by something easier.
+  const efforts = laps.filter((l, i) => l.zone >= 3 && l.end - l.start >= 30 && laps[i + 1] && (laps[i + 1]!.power ?? 0) < (l.power ?? 0) * 0.8);
+  return {
+    heart: round(meanOf(heart)),
+    maxHeart: maxOf(heart),
+    heartZones: any ? heartZoneSeconds(heart, who.maxHr) : null,
+    drift: any ? drift(fillGaps(streams.power), heart) : null,
+    recovery: any ? heartRateRecovery(heart, efforts.map((l) => l.end - 1)) : null,
+    evidence: evidenceOf(streams, who.ftp),
+  };
+}
+
+/** Goes through the heart rate of a ride again, for rides from before Derny knew what can't be right. */
+export function reread(ride: Ride, recorded: Streams): Ride {
+  const { streams, lost } = trusted(recorded, ride.pauses);
+  const laps = ride.laps.map((l) => ({ ...l, heart: average(streams.heart, l) }));
+  return { ...ride, laps, summary: { ...ride.summary, ...pulse(streams, laps, ride), lost } };
+}
+
 export function summarize(streams: Streams, laps: RideLap[], who: { ftp: number; maxHr: number; weight: number }): RideSummary {
   const watts = fillGaps(streams.power);
   const seconds = watts.length;
   const np = normalizedPower(watts);
   const kj = workKj(watts);
-  const hasHeart = streams.heart.some((h) => h);
   const powerZones = powerZoneSeconds(streams.power, who.ftp);
-  // An effort is a tempo-or-harder block of at least 30 s followed by something easier.
-  const efforts = laps.filter((l, i) => l.zone >= 3 && l.end - l.start >= 30 && laps[i + 1] && (laps[i + 1]!.power ?? 0) < (l.power ?? 0) * 0.8);
   let distance = 0;
   for (const w of watts) distance += virtualSpeed(w, who.weight);
   return {
@@ -112,18 +138,13 @@ export function summarize(streams: Streams, laps: RideLap[], who: { ftp: number;
     distance: Math.round(distance),
     // Coasting seconds would drag cadence down without meaning anything.
     cadence: round(meanOf(streams.cadence.map((c) => (c ? c : null)))),
-    heart: round(meanOf(streams.heart)),
-    maxHeart: maxOf(streams.heart),
     powerZones,
-    heartZones: hasHeart ? heartZoneSeconds(streams.heart, who.maxHr) : null,
     peaks: bestEfforts(watts),
     onTarget: onTarget(watts, streams.target),
     cadenceHeld: cadenceHeld(laps, streams.cadence, streams.target),
-    drift: hasHeart ? drift(watts, streams.heart) : null,
-    recovery: hasHeart ? heartRateRecovery(streams.heart, efforts.map((l) => l.end - 1)) : null,
     zone: rideZone(laps, powerZones),
     trace: resample(watts, TRACE_POINTS),
-    evidence: evidenceOf(streams, who.ftp),
+    ...pulse(streams, laps, who),
   };
 }
 

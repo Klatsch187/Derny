@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, formCurve, weekStart } from '../../src/lib/metrics/form';
-import { cleanRr, drift, estimateMaxHr, estimateVo2max, heartRateRecovery, rmssd } from '../../src/lib/metrics/heart';
+import { believable, cleanRr, drift, estimateMaxHr, estimateVo2max, heartRateRecovery, rmssd } from '../../src/lib/metrics/heart';
 import { bestEfforts, fillGaps, heartZoneSeconds, normalizedPower, powerZoneSeconds, rolling, trainingLoad, virtualSpeed } from '../../src/lib/metrics/power';
 import { heartZone, powerZone, powerZoneRange } from '../../src/lib/metrics/zones';
+import { easyRide, hardRide, longRide } from '../../src/lib/plan/bike';
+import { GOALS } from '../../src/lib/plan/goals';
+import { LIBRARY } from '../../src/lib/workout/library';
+import { random, rideOf } from './riders';
 
 const flat = (w: number, n: number) => new Array<number>(n).fill(w);
 
@@ -91,6 +95,41 @@ describe('heart', () => {
   it('uses the published formulas', () => {
     expect(estimateMaxHr(30)).toBe(187);
     expect(estimateVo2max(300, 75)).toBeCloseTo(16.6 + 8.87 * 4);
+  });
+});
+
+describe('heart rate that can’t be right', () => {
+  const goal = GOALS[1]!;
+  const hard = (['threshold', 'vo2', 'micro', 'tempo'] as const).map((family) => hardRide({ family, level: 3, most: 75, goal }).text!);
+  const texts = [...hard, easyRide(60, 0, 'steady').text!, longRide(150, 'base', goal, 'steady').text!, LIBRARY.find((w) => w.id === 'ftp-ramp')!.text];
+  const rides = texts.map((text, i) => rideOf(text, 220, { ftp: 220, threshold: 170, idle: 80, drift: 0.08 }, 0, random(i)));
+  /** The same ride, with other heart rates from one second to another. */
+  const wrong = (s: (typeof rides)[number], from: number, to: number, bpm: (i: number) => number | null) => ({ ...s, heart: s.heart.map((h, i) => (i >= from && i < to ? bpm(i) : h)) });
+
+  it('leaves good rides alone', () => {
+    for (const s of rides) expect(believable(s)).toEqual({ heart: s.heart, lost: 0 });
+    // The heart has calmed down during a break, and the watts are back at once.
+    const [s] = rides;
+    let rest = 0;
+    const after = wrong(s!, 1800, 1980, (i) => Math.round(95 + (s!.heart[i]! - 95) * (1 - Math.exp(-rest++ / 40))));
+    expect(believable(after, [{ at: 1800, ms: 600_000 }]).lost).toBe(0);
+    // A sensor that jumps up for a minute doesn't make the rest wrong.
+    expect(believable(wrong(s!, 1200, 1260, () => 200)).lost).toBe(0);
+  });
+
+  it('finds a watch that counts the pedal strokes, and a strap that has slipped', () => {
+    for (const s of rides) {
+      for (const bpm of [(i: number) => s.cadence[i]!, () => 72]) {
+        const { heart, lost } = believable(wrong(s, 900, 1260, bpm));
+        expect(heart.slice(900, 1260).filter((h) => h)).toEqual([]);
+        expect(lost).toBeLessThan(360 + 60);
+      }
+    }
+  });
+
+  it('can’t tell if most of it is wrong', () => {
+    const s = wrong(rides[0]!, 600, 1e9, (i) => rides[0]!.cadence[i]!);
+    expect(believable(s)).toEqual({ heart: s.heart, lost: 0 });
   });
 });
 

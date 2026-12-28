@@ -19,10 +19,25 @@ const FIRST = 300; // s; before that the body is still waking up
 const LAST = 75 * 60; // s; after that the heart drifts too much
 const PIECE = 600; // s
 
+/** Where a watch counted the pedal strokes instead of the heartbeats for most of the minute before or after. */
+function strokes({ heart, cadence }: Streams): boolean[] {
+  const n = heart.length;
+  const out = new Array<boolean>(n).fill(false);
+  for (const step of [1, -1]) {
+    let share = 0;
+    for (let i = step > 0 ? 0 : n - 1; i >= 0 && i < n; i += step) {
+      share += (+(!!heart[i] && Math.abs(heart[i]! - (cadence[i] ?? 0)) <= 4) - share) / 60;
+      if (share >= 0.5) out[i] = true;
+    }
+  }
+  return out;
+}
+
 /** Heart rate against power, from the parts in which both were steady. */
 export function heartAt(s: Streams, ftp: number): Evidence['heartAt'] {
   const watts = fillGaps(s.power);
   const calm = rolling(watts, 30);
+  const counted = strokes(s);
   const long = new Float64Array(watts.length + 1);
   watts.forEach((w, i) => (long[i + 1] = long[i]! + w));
   const between = (a: number, b: number) => (long[b]! - long[a]!) / Math.max(1, b - a);
@@ -38,7 +53,7 @@ export function heartAt(s: Streams, ftp: number): Evidence['heartAt'] {
   const end = Math.min(watts.length, LAST);
   for (let i = 0; i < end; i++) {
     follow += (watts[i]! - follow) / LAG;
-    let steady = i >= FIRST && !!s.heart[i] && (s.cadence[i] ?? 60) > 40;
+    let steady = i >= FIRST && !!s.heart[i] && (s.cadence[i] ?? 60) > 40 && !counted[i];
     if (steady) {
       let lo = Infinity;
       let hi = 0;
