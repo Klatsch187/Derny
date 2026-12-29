@@ -31,7 +31,7 @@ export function RoadMap({ route, parts, at = null, follow }: Props) {
   const { size, tiles } = tilesFor(world, middle, width, height, devicePixelRatio >= 1.5 ? 1.25 : 1);
   const paths = useMemo(() => lines.map((l) => ({ zone: l.zone, d: `M${l.points.map((p) => place(p).map((v) => v.toFixed(1)).join(' ')).join('L')}` })), [lines, world]);
   const names = useMemo(() => {
-    const all = placesIn(route, parts[0]!.from, parts.at(-1)!.to);
+    const all = placesIn(route, Math.min(...parts.map((p) => p.from)), Math.max(...parts.map((p) => p.to)));
     return all.filter(([, name], i) => all.findIndex((x) => x[1] === name) === i).map(([km, name]) => ({ name, at: place(worldOf(pointAt(route, km))) }));
   }, [route, parts, world]);
   const dot = rider && place(rider);

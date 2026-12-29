@@ -17,13 +17,19 @@ declare global {
   }
 }
 
-/** Every test gets a KICKR and a strap within reach, and a clock it can wind forward. */
+/** The makers of the maps, who shouldn't notice the tests. */
+export const MAPS = /^https:\/\/(wmts\.geo\.admin\.ch|data\.geopf\.fr)\//;
+const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
+
+/** Every test gets a KICKR and a strap within reach, a map without anything on it, and a clock it can wind forward. */
 export const test = base.extend<{ app: Page }>({
   app: async ({ page }, use) => {
     const problems: string[] = [];
     page.on('pageerror', (e) => problems.push(e.message));
     // GitHub answers 409 for a repository that is still empty; the browser logs that by itself.
-    page.on('console', (m) => m.type() === 'error' && !m.text().includes('status of 409') && problems.push(m.text()));
+    // It does the same for pictures that a test keeps from loading.
+    page.on('console', (m) => m.type() === 'error' && !/status of 409|net::ERR_FAILED/.test(m.text()) && problems.push(m.text()));
+    await page.route(MAPS, (r) => r.fulfill({ body: PICTURE, contentType: 'image/png' }));
     await page.addInitScript({ path: 'tests/e2e/fake-bluetooth.js' });
     await page.clock.install({ time: new Date('2026-12-26T18:00:00') });
     await page.goto('/');

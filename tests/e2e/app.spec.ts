@@ -179,7 +179,7 @@ test('suggests a ride for the minutes there are', async ({ app: page }) => {
   await expect(time.locator('[aria-pressed=true]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Previous workout' }).click();
   await expect(lap.getByText('Best now')).toBeVisible();
-  for (let i = 0; i < 14; i++) await page.getByRole('button', { name: 'Next workout' }).click();
+  for (let i = 0; i < 27; i++) await page.getByRole('button', { name: 'Next workout' }).click(); // 13 workouts and 13 routes
   await expect(lap.getByText('Best now')).toBeVisible();
 
   // It has a page of its own, and can be ridden from there.

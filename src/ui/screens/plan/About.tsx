@@ -59,6 +59,24 @@ export function PlanAbout() {
           One skipped hardly matters. After a break of 7 days or more, runners were <Src to="https://doi.org/10.3389/fspor.2022.1096124">5 to 8% slower</Src> in the marathon.
         </li>
       </Part>
+      <Part title="Roads">
+        <li>Watts follow the slope: +10% where it goes up 5%, −60% where it goes down 6%. The normalized power stays what was asked for.</li>
+        <li>
+          <Src to="https://doi.org/10.1055/s-2006-924209">7 cyclists</Src> were 2.3% faster with 5% more uphill and 5% less downhill, at the same average power and heart rate.
+        </li>
+        <li>
+          Much more doesn’t pay: the winner of a hilly Ironman stayed <Src to="https://doi.org/10.1519/JSC.0000000000002807">within 7%</Src> of his average.
+        </li>
+        <li>Time: from your FTP, your weight and your bike, without wind.</li>
+        <li>Steps end where their part of the road does. Less intensity takes longer.</li>
+      </Part>
+      <Part title="Your race’s course">
+        <li>Long rides on it, in turns from its start and up to its end. Early on every other one goes elsewhere.</li>
+        <li>Sweet spot and threshold end on top of its climbs. Race effort goes from climb to climb.</li>
+        <li>
+          Thun: the bike course of 2027 on the organiser’s <Src to="https://bit.ly/radstrecke">map for residents</Src>, as of 14 December 2026. It can still change.
+        </li>
+      </Part>
       <Part title="Cadence">
         <li>
           A range around your own. <Src to="https://doi.org/10.1123/ijspp.2016-0574">7 studies</Src>: no strong evidence for a prescribed low cadence.

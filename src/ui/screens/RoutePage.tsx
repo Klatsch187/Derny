@@ -98,6 +98,9 @@ export function RoutePage({ id }: { id: string }) {
           <Steps lines={program!.lines.flatMap((l) => (l.kind === 'seq' ? [l.items] : []))} segments={segments} ftp={ftp} ours />
         </Fold>
       </section>
+      <p class="small soft detail-wide">
+        {route.about}. Without wind. <a href={href('/plan/about')}>How it works</a>
+      </p>
     </div>
   );
 }

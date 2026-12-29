@@ -16,6 +16,7 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 
 - **Rides:** ERG control, cadence range, automatic pause, reconnects, picks up a ride after a crash
 - **Best now:** say how many minutes you have, and the ride page shows the workout that fits the moment
+- **[Routes](#routes):** the bike course of Ironman Switzerland Thun and 12 other roads, with map, heights and watts for every slope
 - **Workouts:** 13 included, or your own in a few lines of text; imports `.zwo`, `.erg`, `.mrc`, exports `.zwo`
 - **[Plans](#training-plans):** sprint triathlon to Ironman, long ride, higher FTP or fitness, around your strength training
 - **[Fitness](#your-fitness):** FTP, zones and plan follow your heart rate, your effort and your best efforts
@@ -126,6 +127,19 @@ Skip a session, and Derny shows what else you could do, with the hours and the l
 
 It weighs hard days in a row, tired legs, your time per day and a day off. If nothing is better than skipping, it says so.
 
+### With the course of your race
+
+For Ironman Switzerland Thun (4 July 2027) the plan knows the road:
+
+| Session | On the course |
+| --- | --- |
+| Long rides | from its start or up to its end in turns, later more than a lap |
+| Sweet spot, tempo, threshold | same intervals, each ends on top of one of its climbs |
+| Race effort | from climb to climb |
+| Race day | watts for every climb, and when you should be on top of it in both laps |
+
+Pick the race when you make the plan. If you already have an Ironman plan, Derny asks once.
+
 ### Best now
 
 On days without a planned ride, the ride page suggests one for the minutes you have:
@@ -159,6 +173,28 @@ With made-up riders, a guess that was 15% wrong was about 3% off after twelve we
 
 Triathlons, a time trial, Alpe d'Huez or your own distance: your time today, on race day, and what a goal time takes. The ride comes from air, tyres and gravity, run and swim from your 10 km and 400 m. Wind, heat and sleep are not in it.
 
+## Routes
+
+| Road | km | m up |
+| --- | --- | --- |
+| Ironman Thun, 1 or 2 laps or a part | 89.6 a lap | 990 |
+| Albispass | 4.7 | 320 |
+| Greifensee | 19.9 | 100 |
+| Oberalppass from Andermatt | 10.9 | 610 |
+| Zürich hills, close to the lap of the 2024 World Championships | 26.7 | 460 |
+| Alpe d'Huez | 13.7 | 1100 |
+| Gotthard, Tremola | 13.2 | 930 |
+| Emmental over the Lueg | 33.8 | 500 |
+| Lake Thun | 49.2 | 310 |
+| Grosse Scheidegg from Meiringen | 17.5 | 1370 |
+| Klausenpass from Linthal | 22.5 | 1300 |
+| Grimselpass from Innertkirchen | 26.8 | 1540 |
+| Lake Zürich | 66.0 | 170 |
+
+Choose easy, steady or hard: the longer the road, the fewer watts. Uphill it asks for up to a sixth more than on the flat, downhill for less than half. During the ride a map follows you, with the heights ahead, the slope and your speed. Every step ends where its part of the road does, so with less intensity it takes longer.
+
+The trainer holds the watts of the slope, not the slope itself. With ERG off you set the resistance, and your watts move you along.
+
 ## Writing workouts
 
 One step per line, or tap a block to adjust it.
@@ -177,12 +213,14 @@ Times: `90s`, `1m30s`, `1:30`, `1h`.
 
 ## Where your data lives
 
-On your device. It only leaves it with one of these, both in the settings:
+On your device. Your rides only leave it with one of these, both in the settings:
 
 - **GitHub log:** one commit per ride in your own private repository, which also syncs your devices. It needs a fine-grained token for that one repository, stored on your device. Public repositories are refused.
 - **Backup:** everything in one file.
 
-Uninstalling the app or clearing the site data deletes your rides. The app, the website and `localhost` each keep their own. Once a day the app asks GitHub for a new version.
+Uninstalling the app or clearing the site data deletes your rides. The app, the website and `localhost` each keep their own.
+
+Once a day the app asks GitHub for a new version. When you look at a route, the pictures of its map come from swisstopo (Alpe d'Huez: IGN), who see your IP address and which part of the map it is. Without a connection you see the road without the map.
 
 ## How the numbers are made
 
@@ -196,6 +234,7 @@ Uninstalling the app or clearing the site data deletes your rides. The app, the 
 | Heart drift | change of power per heartbeat from the first to the second half |
 | VO2 max | from the power for 5 min and your weight, formula by Sitko and others (2021) |
 | Endurance | how fast power falls beyond an hour, from your longest ride and your hours a week |
+| Time on a road | from air, tyres and gravity on every 200 m, for your FTP, weight and bike |
 | FTP from tests | 75% of the best minute (ramp), 95% of the best 20 min |
 
 For training, not for diagnosis.
@@ -224,6 +263,7 @@ npm run build      # into dist/
 | `src/lib/workout` | workout language, editing, import and export |
 | `src/lib/metrics` | power, heart rate, zones, form |
 | `src/lib/fitness` | the learning FTP, tiredness, race predictions |
+| `src/lib/route` | roads, their maps and heights, how to pace them |
 | `src/lib/plan` | goals, how the weeks grow, sessions, strength training, advice, changes on the way |
 | `src/lib/store`, `src/lib/sync` | local database, GitHub log |
 | `src/lib/strava` | the connection to Strava, switched off for now ([backlog](BACKLOG.md)) |
@@ -252,3 +292,7 @@ npm version minor && git push --follow-tags
 ```
 
 Android only accepts updates signed with the same key. The workflow made that key once and keeps it in a draft release named `signing-key`, which only people with write access to this repository can see. Don't delete it.
+
+## Maps and roads
+
+The lines of the roads are made from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, and available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Heights and maps: © [swisstopo](https://www.swisstopo.admin.ch/), for Alpe d'Huez © [IGN](https://www.ign.fr/). The course in Thun follows the organiser's [map for residents](https://bit.ly/radstrecke) as of 14 December 2026. Derny has nothing to do with Ironman or its organiser.

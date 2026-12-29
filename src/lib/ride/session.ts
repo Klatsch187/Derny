@@ -96,7 +96,10 @@ export class RideSession {
   readonly stepLeft = computed(() => {
     const e = this.engine;
     const seg = e.segment.value;
-    return seg ? (seg.end - e.position.value) / e.rate.value : 0;
+    if (!seg) return 0;
+    const planned = targetWatts(seg.load, 0.5, this.ftp);
+    const share = e.erg.value ? e.bias.value / 100 : planned ? (this.power.value ?? planned) / planned : 1;
+    return this.secondsFrom(seg, e.position.value, share);
   });
   readonly left = computed(() => {
     const e = this.engine;
@@ -106,7 +109,7 @@ export class RideSession {
   private readonly later = computed(() => {
     const e = this.engine;
     const share = e.erg.value ? e.bias.value / 100 : 1;
-    return this.segments.slice(e.index.value + 1).reduce((a, s) => a + s.duration / this.rateOn(s, (s.start + s.end) / 2, share), 0);
+    return this.segments.slice(e.index.value + 1).reduce((a, s) => a + this.secondsFrom(s, s.start, share), 0);
   });
 
   /** True once any part of the ride came from the demo trainer; such rides don't count. */
@@ -170,6 +173,15 @@ export class RideSession {
     const watts = planned ?? targetWatts(s.load, 0.5, this.ftp) ?? 0;
     const slope = slopeAt(this.road!.route, leg[0] + ((leg[1] - leg[0]) * (position - s.start)) / s.duration);
     return speedOn(watts * share, slope, this.who) / speedOn(watts, slope, this.who);
+  }
+
+  /** Seconds from a place in a step to its end, with a share of the planned watts. The slope changes on the way. */
+  private secondsFrom(s: Segment, position: number, share: number): number {
+    const parts = share === 1 || !this.road?.legs[s.index] ? 1 : 6;
+    const part = (s.end - position) / parts;
+    let sum = 0;
+    for (let i = 0; i < parts; i++) sum += part / Math.min(5, Math.max(0.1, this.rateOn(s, position + part * (i + 0.5), share)));
+    return sum;
   }
 
   private wire() {

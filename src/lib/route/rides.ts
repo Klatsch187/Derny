@@ -2,7 +2,7 @@ import { durationText } from '../workout/format';
 import { expand, parseProgram } from '../workout/parse';
 import type { Course, Workout } from '../workout/types';
 import { paced, percentFor, reach, roadSeconds, speedOn, type Level, type Piece, type Who } from './pace';
-import { routeOf, ROUTES, slopeOf, type Route } from './road';
+import { climbsIn, routeOf, ROUTES, slopeOf, type Route } from './road';
 
 /**
  * Turns roads into workouts. Every part of a road gets the watts that make sense on its slope, and takes as long as it
@@ -24,12 +24,15 @@ const round = (km: number) => Math.round(km * 1000) / 1000;
 function written(r: Route, pieces: Piece[], warm: number, cool: number): RoadRide {
   let since = 0;
   const long = pieces.reduce((a, p) => a + p.seconds, 0) > 3000;
+  // A climb is announced where it really begins to go up.
+  const climbs = new Map(climbsIn(r, pieces[0]!.from, pieces.at(-1)!.to).map((c) => [pieces.find((p) => p.to > c.from + 0.05 && p.slope >= c.up / (c.to - c.from) / 2000), c.name]));
   const lines = pieces.map((p) => {
-    const climb = [0, r.km, 2 * r.km].flatMap((lap) => (lap && !r.loop ? [] : r.climbs.map((c) => ({ ...c, from: lap + c.from })))).find((c) => c.from >= p.from - 0.1 && c.from < p.to - 0.1);
-    const drink = long && !climb && since >= DRINK && p.slope < 0.02 && p.slope > -0.03;
+    const climb = climbs.get(p);
+    // Best where it is flat, but on a pass that never comes.
+    const drink = long && !climb && since >= DRINK * (p.slope < 0.02 && p.slope > -0.03 ? 1 : 1.3);
     if (drink) since = 0;
     since += p.seconds;
-    return `${durationText(p.seconds)} ${p.percent}%${cue(p.slope)}${climb ? ` "Climb to ${climb.name}"` : drink ? ' "Drink"' : ''}`;
+    return `${durationText(p.seconds)} ${p.percent}%${cue(p.slope)}${climb ? ` "Climb to ${climb}"` : drink ? ' "Drink"' : ''}`;
   });
   return {
     text: [...(warm ? [`${durationText(warm)} 45-65%`] : []), ...lines, ...(cool ? [`${durationText(cool)} 55-40%`] : [])].join('\n'),
