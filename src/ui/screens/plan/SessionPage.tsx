@@ -111,7 +111,7 @@ function Page({ s }: { s: Session }) {
         )}
         {moved && status === 'open' && (
           <p class="notice">
-            Adjusted from {moved.was}: {moved.after.name} on {date(moved.after.date)} was {moved.outcome === 'missed' ? 'skipped' : moved.outcome === 'less' ? 'cut down' : moved.outcome === 'easy' ? 'easy' : 'too hard'}.
+            Adjusted from {moved.was}: {moved.after.name} on {date(moved.after.date)} was {moved.outcome === 'missed' ? 'skipped' : moved.outcome === 'less' ? 'cut down' : moved.outcome === 'short' ? 'ended early' : moved.outcome === 'easy' ? 'easy' : 'too hard'}.
           </p>
         )}
         {s.full && status === 'open' && (

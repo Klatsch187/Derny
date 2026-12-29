@@ -460,10 +460,33 @@ describe('A plan in use', () => {
       await rate(s, s.effort, { laps: laps(s.text!).map((l) => (l.zone >= 3 ? { ...l, power: l.power! * 0.93 } : l)) });
       expect(levels()).toEqual([a, b - 1, c - 1, d - 1]);
 
-      // Half of the hard part is missing.
+      // Half of the hard part is missing, and nobody knows why.
       const half = laps(s.text!).map((l) => (l.zone >= 3 ? { ...l, end: l.start + (l.end - l.start) / 2 } : l));
-      await rate(s, s.effort, { laps: half });
-      expect(levels()).toEqual([a, Math.max(0, b - 2), Math.max(0, c - 2), Math.max(0, d - 2)]);
+      await rate(s, s.effort + 1, { laps: half });
+      const down = [a, b - 2, c - 2, d - 2].map((n) => Math.max(0, n));
+      expect(levels()).toEqual(down);
+      await rateRide(`r-${s.id}`, undefined);
+      expect(levels()).toEqual(down);
+      expect(adjustmentOf(state.plan.value!, ladder()[1]!)).toMatchObject({ outcome: 'failed' });
+    });
+
+    it('repeats the step when something else came up before the end', async () => {
+      const [a, b, c, d] = levels() as [number, number, number, number];
+      const s = ladder()[0]!;
+      const early = laps(s.text!).slice(0, -2);
+      expect(early.at(-1)!.zone).toBeGreaterThanOrEqual(3);
+      const less = early.map((l) => ({ ...l, target: l.target! * 0.92, power: l.power! * 0.92 }));
+      await rate(s, s.effort, { laps: early.slice(0, -2) });
+      expect(levels()).toEqual([a, b - 1, c - 1, d - 1]);
+      expect(adjustmentOf(state.plan.value!, ladder()[1]!)).toMatchObject({ up: false, outcome: 'short', after: { id: s.id } });
+      // Not if it was harder than all of it should have been, or if the watts were turned down as well.
+      await rateRide(`r-${s.id}`, s.effort + 1);
+      expect(levels()[2]).toBe(c - 2);
+      await rate(s, s.effort - 1, { laps: less.slice(0, -2) });
+      expect(levels()[2]).toBe(c - 2);
+      // Without the end of the easy riding it is finished.
+      await rate(s, s.effort, { laps: early });
+      expect(levels()).toEqual([a, b, c, d]);
     });
 
     it('adds up over several trainings and goes on from there when the plan is adjusted', async () => {

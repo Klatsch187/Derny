@@ -329,7 +329,7 @@ export function wentOf(s: Session): Went | null {
   const ride = r.ride!;
   if (ride.workoutId !== PLANNED + s.id || !s.text || !ride.laps.length) return null;
   const moved = changeBy(ride.id);
-  return judgeSession(s.effort, { share: workDone(ride, s.text), ...(ride.effort ? { effort: ride.effort } : {}), gaveWay: ride.summary.evidence?.gaveWay ?? 0, ftp: moved?.from ? Math.sign(moved.ftp - moved.from) : 0 });
+  return judgeSession(s.effort, { ...workDone(ride, s.text), ...(ride.effort ? { effort: ride.effort } : {}), gaveWay: ride.summary.evidence?.gaveWay ?? 0, ftp: moved?.from ? Math.sign(moved.ftp - moved.from) : 0 });
 }
 
 /** Moves the hard trainings that are still to come to where the rider has got to. */
@@ -461,7 +461,7 @@ function ladders(p: Plan | null, today: string): Record<string, number> {
     const m = madeOf(r.workoutId);
     if (!m || !isIntervals(m.kind) || rideDay(r) > today) return [];
     const ride = make(m);
-    const { shift } = judgeSession(ride.effort, { share: r.laps.length ? workDone(r, ride.text!) : r.summary.seconds / 60 / ride.minutes, ...(r.effort ? { effort: r.effort } : {}), gaveWay: r.summary.evidence?.gaveWay ?? 0, ftp: Math.sign((changeBy(r.id)?.ftp ?? 0) - (changeBy(r.id)?.from ?? 0)) });
+    const { shift } = judgeSession(ride.effort, { ...(r.laps.length ? workDone(r, ride.text!) : { share: r.summary.seconds / 60 / ride.minutes }), ...(r.effort ? { effort: r.effort } : {}), gaveWay: r.summary.evidence?.gaveWay ?? 0, ftp: Math.sign((changeBy(r.id)?.ftp ?? 0) - (changeBy(r.id)?.from ?? 0)) });
     // In little time there are fewer repetitions than the ladder has. That holds a level, but doesn't raise it.
     const whole = (rungFrom(ride.name)?.[1] ?? -1) >= m.level;
     return whole || shift < 0 ? [{ date: rideDay(r), family: m.kind as string, level: m.level, shift: whole ? shift : shift - 1 }] : [];

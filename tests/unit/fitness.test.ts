@@ -9,6 +9,7 @@ import { bestEfforts } from '../../src/lib/metrics/power';
 import { easyRide, hardRide } from '../../src/lib/plan/bike';
 import { GOALS } from '../../src/lib/plan/goals';
 import { rateRide } from '../../src/lib/plan/live';
+import { READ } from '../../src/lib/ride/summary';
 import type { Ride } from '../../src/lib/ride/types';
 import * as state from '../../src/lib/store/state';
 import { DEFAULT_PROFILE } from '../../src/lib/store/types';
@@ -57,6 +58,26 @@ describe('What a ride tells', () => {
     const from = s.target.findIndex((t, i) => t! > 200 && i > 1200) + 60;
     for (let i = from; i < from + 60; i++) s.power[i] = 120;
     expect(evidenceOf(s, 220).gaveWay).toBeGreaterThan(40);
+  });
+
+  it('does not mistake a pause for legs that give way', () => {
+    const s = rideOf(threshold, 220, body, 0, rnd);
+    const from = s.target.findIndex((t, i) => t! > 200 && i > 1200 && s.target[i - 1]! < 200);
+    const pauses: { at: number }[] = [];
+    // Three stops: the legs stand still for some seconds, and after the pause the trainer builds up again.
+    for (const at of [60, 160, 260].map((k) => from + k)) {
+      for (let i = at - 6; i < at; i++) (s.power[i] = 0), (s.cadence[i] = 0);
+      for (let i = at; i < at + 9; i++) s.power[i] = Math.round(s.target[i]! * (0.4 + 0.06 * (i - at)));
+      pauses.push({ at });
+    }
+    expect(evidenceOf(s, 220).gaveWay).toBeGreaterThan(20);
+    expect(evidenceOf(s, 220, pauses).gaveWay).toBe(0);
+    // Nor a trainer that has gone quiet.
+    for (let i = from + 100; i < from + 120; i++) s.power[i] = s.cadence[i] = null;
+    expect(evidenceOf(s, 220, pauses).gaveWay).toBe(0);
+    // Legs that get slower and slower before they stop have given way all the same.
+    for (let i = from + 230; i < from + 260; i++) (s.power[i] = 130), (s.cadence[i] = 45);
+    expect(evidenceOf(s, 220, pauses).gaveWay).toBeGreaterThan(20);
   });
 
   it('takes the highest heart rate only if it lasts', () => {
@@ -347,6 +368,23 @@ describe('A new ride', () => {
     expect(again.laps[0]!.heart).toBeNull();
     // What was recorded stays as it was.
     expect((await state.rideData('a'))!.streams.heart).toEqual(heart);
+  });
+
+  it('reads the rides again that an older version has misread', async () => {
+    await put('a', 2, threshold);
+    const r = state.findRide('a')!;
+    const { streams } = (await state.rideData('a'))!;
+    const from = streams.target.findIndex((t, i) => t! > 190 && i > 1200) + 100;
+    for (let i = from; i < from + 14; i++) streams.power[i] = Math.round(streams.target[i]! * 0.7);
+    const { read: _, ...summary } = r.summary;
+    const evidence = { ...evidenceOf(streams, r.ftp), gaveWay: 14 };
+    await state.putRide({ ...r, pauses: [{ at: from, ms: 60_000 }], summary: { ...summary, lost: 0, evidence } }, { id: 'a', streams });
+    await catchUp();
+    expect(state.findRide('a')!.summary).toMatchObject({ read: READ, evidence: { ...evidence, gaveWay: 0 } });
+    // Once is enough.
+    const now = state.findRide('a');
+    await catchUp();
+    expect(state.findRide('a')).toBe(now);
   });
 });
 

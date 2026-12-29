@@ -110,6 +110,7 @@ The plan changes with you:
 | --- | --- |
 | Too hard | same step again |
 | Not finished | one step easier |
+| Ended early, but no harder than planned | same step again |
 | Much too easy | one step skipped |
 | 2 signs of tiredness, or an unplanned leg day | an easy day |
 | Many sessions missed | the rest is planned anew |

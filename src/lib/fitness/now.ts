@@ -1,6 +1,6 @@
 import { computed } from '@preact/signals';
 import { dayKey } from '../metrics/form';
-import { ftpFromTest, reread } from '../ride/summary';
+import { ftpFromTest, READ, reread } from '../ride/summary';
 import type { Ride } from '../ride/types';
 import { activities, findRide, plan, profile, putProfile, putRide, realRides, rideData, saveProfile } from '../store/state';
 import { DEFAULT_PROFILE } from '../store/types';
@@ -125,7 +125,7 @@ export async function undoChange(id: string) {
 /** Works out what older rides say, as far as Derny has learned to read them since. Stays on this device, so that nothing has to be sent again. */
 export async function catchUp() {
   for (const r of realRides.value) {
-    if (r.summary.lost !== undefined) continue;
+    if ((r.summary.read ?? 0) >= READ) continue;
     const data = await rideData(r.id);
     const now = findRide(r.id);
     if (data && now) await putRide(reread(now, data.streams), null, false);

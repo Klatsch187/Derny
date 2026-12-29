@@ -1,5 +1,5 @@
 import { fillGaps, rolling } from '../metrics/power';
-import type { Streams } from '../ride/engine';
+import type { Pause, Streams } from '../ride/engine';
 
 /** What a ride says about the rider's fitness, boiled down to a few numbers that are kept with it. */
 export interface Evidence {
@@ -83,17 +83,22 @@ export function strain(power: Streams['power'], ftp: number): number {
   return Math.round(sum / 6) / 10;
 }
 
-/** Seconds in which the power stayed well below a hard target for longer than a moment. */
-export function gaveWay(s: Streams, ftp: number): number {
+/**
+ * Seconds in which the power stayed well below a hard target for longer than a moment. After a pause the trainer builds
+ * up again, which takes as long as after a new target. Legs that stand still or a gap in the recording say nothing.
+ */
+export function gaveWay(s: Streams, ftp: number, pauses: Pick<Pause, 'at'>[] = []): number {
   const watts = rolling(fillGaps(s.power), 5);
+  const back = new Set(pauses.map((p) => p.at));
   let since = 0;
   let run = 0;
   let sum = 0;
   for (let i = 0; i < watts.length; i++) {
     const t = s.target[i];
     const before = s.target[i - 1];
-    since = t == null || before == null || Math.abs(t - before) > 8 ? 0 : since + 1;
-    const short = t != null && t >= 0.85 * ftp && since >= 10 && watts[i]! < 0.88 * t;
+    since = t == null || before == null || Math.abs(t - before) > 8 || back.has(i) ? 0 : since + 1;
+    const turning = s.power[i] != null && (s.cadence[i] ?? 60) >= 30;
+    const short = turning && t != null && t >= 0.85 * ftp && since >= 10 && watts[i]! < 0.88 * t;
     run = short ? run + 1 : 0;
     if (run === 8) sum += 8;
     else if (run > 8) sum++;
@@ -113,7 +118,7 @@ export function topHeart(heart: Streams['heart']): number | null {
   return top;
 }
 
-export const evidenceOf = (s: Streams, ftp: number): Evidence => ({ heartAt: heartAt(s, ftp), strain: strain(s.power, ftp), gaveWay: gaveWay(s, ftp), top: topHeart(s.heart) });
+export const evidenceOf = (s: Streams, ftp: number, pauses: Pick<Pause, 'at'>[] = []): Evidence => ({ heartAt: heartAt(s, ftp), strain: strain(s.power, ftp), gaveWay: gaveWay(s, ftp, pauses), top: topHeart(s.heart) });
 
 /** How much harder a ride feels when its strain is e times (2.7 times) as high, in points from 1 to 10. */
 const FEEL = 1.65;

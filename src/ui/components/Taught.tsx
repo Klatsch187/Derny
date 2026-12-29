@@ -23,8 +23,8 @@ function planned(s: Session | null): string | null {
   const next = p.sessions.find((x) => x.date > s.date && x.rung?.startsWith(`${family}:`) && statusOf(x) === 'open');
   const why = next && adjustmentOf(p, next);
   if (!why || why.after.id !== s.id) return null;
-  const outcome = wentOf(s)?.outcome;
-  return `Next ${KIND[family]}, ${day(next.date)}: ${outcome === 'easy' ? 'one step skipped' : outcome === 'hard' ? 'same step again' : 'one step easier'}`;
+  const shift = wentOf(s)?.shift ?? 0;
+  return `Next ${KIND[family]}, ${day(next.date)}: ${shift > 0 ? 'one step skipped' : shift < -1 ? 'one step easier' : 'same step again'}`;
 }
 
 const DAY = 86_400_000;

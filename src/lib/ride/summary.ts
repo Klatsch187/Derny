@@ -95,8 +95,11 @@ function rideZone(laps: RideLap[], powerZones: number[]): number {
   return keyZone(covered >= total * 0.6 ? planned : powerZones);
 }
 
-/** Everything that comes from the heart rate. */
-function pulse(streams: Streams, laps: RideLap[], who: { ftp: number; maxHr: number }) {
+/** Goes up when Derny learns to read rides better, so that older ones are read again. 2: a pause isn't tired legs. */
+export const READ = 2;
+
+/** Everything that says something about the rider's fitness. */
+function pulse(streams: Streams, laps: RideLap[], who: { ftp: number; maxHr: number }, pauses: Pause[]) {
   const { heart } = streams;
   const any = heart.some((h) => h);
   // An effort is a tempo-or-harder block of at least 30 s followed by something easier.
@@ -107,18 +110,19 @@ function pulse(streams: Streams, laps: RideLap[], who: { ftp: number; maxHr: num
     heartZones: any ? heartZoneSeconds(heart, who.maxHr) : null,
     drift: any ? drift(fillGaps(streams.power), heart) : null,
     recovery: any ? heartRateRecovery(heart, efforts.map((l) => l.end - 1)) : null,
-    evidence: evidenceOf(streams, who.ftp),
+    evidence: evidenceOf(streams, who.ftp, pauses),
+    read: READ,
   };
 }
 
-/** Goes through the heart rate of a ride again, for rides from before Derny knew what can't be right. */
+/** Reads a ride again that an older version has read. */
 export function reread(ride: Ride, recorded: Streams): Ride {
   const { streams, lost } = trusted(recorded, ride.pauses);
   const laps = ride.laps.map((l) => ({ ...l, heart: average(streams.heart, l) }));
-  return { ...ride, laps, summary: { ...ride.summary, ...pulse(streams, laps, ride), lost } };
+  return { ...ride, laps, summary: { ...ride.summary, ...pulse(streams, laps, ride, ride.pauses), lost } };
 }
 
-export function summarize(streams: Streams, laps: RideLap[], who: { ftp: number; maxHr: number; weight: number }): RideSummary {
+export function summarize(streams: Streams, laps: RideLap[], who: { ftp: number; maxHr: number; weight: number }, pauses: Pause[] = []): RideSummary {
   const watts = fillGaps(streams.power);
   const seconds = watts.length;
   const np = normalizedPower(watts);
@@ -144,7 +148,7 @@ export function summarize(streams: Streams, laps: RideLap[], who: { ftp: number;
     cadenceHeld: cadenceHeld(laps, streams.cadence, streams.target),
     zone: rideZone(laps, powerZones),
     trace: resample(watts, TRACE_POINTS),
-    ...pulse(streams, laps, who),
+    ...pulse(streams, laps, who, pauses),
   };
 }
 

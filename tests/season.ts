@@ -37,7 +37,7 @@ export function backup(today: string, weeks: number, body: Body): { file: Backup
     else activities.push({ id: `a${s.id}`, date: s.date, sport: s.sport, name: s.name, minutes: s.minutes, effort: s.effort, load: s.load, sessionId: s.id, updatedAt: at(s.date, 19) });
   }
   // The first ones come from an older version, which didn't write down what a ride says about the fitness.
-  for (const r of rides.slice(0, 3)) delete r.ride.summary.evidence;
+  for (const r of rides.slice(0, 3)) (delete r.ride.summary.evidence, delete r.ride.summary.read);
   const profile = { ...DEFAULT_PROFILE, ftp: 210, weight: 74, maxHr: 186, restingHr: 54, set: true, ftpHistory: [{ date: start, ftp: 210, at: at(start, 7) }], updatedAt: at(start, 7) };
   return { file: { app: 'derny', version: 1, exportedAt: new Date(at(today, 8)).toISOString(), profile, workouts: [], body: [], plan, activities, rides }, last: { ride: rides.at(-1)!.ride, session: hard } };
 }

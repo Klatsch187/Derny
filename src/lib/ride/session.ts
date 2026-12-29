@@ -313,7 +313,7 @@ async function saveRide(workout: Workout, ftp: number, e: EngineSnapshot, rr: nu
     demo: isDemo,
     laps,
     pauses: e.pauses,
-    summary: { ...summarize(streams, laps, { ftp, maxHr, weight }), lost },
+    summary: { ...summarize(streams, laps, { ftp, maxHr, weight }, e.pauses), lost },
     updatedAt: Date.now(),
   };
   const data: RideData = { id: ride.id, streams: e.streams, ...(rr.length ? { rr, rrCount } : {}) };

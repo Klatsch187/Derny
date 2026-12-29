@@ -32,7 +32,8 @@ export function PlanAbout() {
         <li>Order: tempo and sweet spot, threshold and VO2 max, race effort.</li>
       </Part>
       <Part title="Adjusting">
-        <li>Too hard: same step again. Not finished: one step easier. Too easy: one step skipped.</li>
+        <li>Too hard: same step again. Too easy: one step skipped.</li>
+        <li>Not finished: one step easier. If it felt no harder than planned, the same step again.</li>
         <li>2 signs of tiredness (heart rate, effort, HRV): an easy day.</li>
         <li>
           <Src to="https://doi.org/10.1249/MSS.0000000000002968">30 runners</Src> over 10 km: 6.2% faster with an adjusted plan, 2.9% with a fixed one.

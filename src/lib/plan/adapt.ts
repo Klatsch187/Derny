@@ -10,8 +10,8 @@ import type { Content, Plan, PlanInput, Session } from './types';
  * Adjusts the hard trainings that are still to come to how the last ones went.
  *
  * Every kind of intervals has a ladder, and the plan climbs it one rung at a time. Whether that is too fast or too
- * slow shows in the rides: what was too hard or left out comes again before it gets longer, what couldn't be finished
- * goes one rung down, and what was much too easy lets the rider skip one. In a study with 30 runners, those whose plan was
+ * slow shows in the rides: what was too hard, left out or cut short by something else comes again before it gets longer,
+ * what couldn't be finished goes one rung down, and what was much too easy lets the rider skip one. In a study with 30 runners, those whose plan was
  * adjusted twice a week to how they were doing got 6.2% faster over 10 km, the others with a fixed plan 2.9%
  * (Nuuttila and others, 2022).
  *
@@ -19,8 +19,8 @@ import type { Content, Plan, PlanInput, Session } from './types';
  * twice, a ride that has moved the FTP moves the ladder by less.
  */
 
-/** `less`: the rider took something easier or shorter in its place. */
-export type Outcome = 'failed' | 'hard' | 'right' | 'easy' | 'missed' | 'less';
+/** `less`: the rider took something easier or shorter in its place. `short`: something came up before the end. */
+export type Outcome = 'failed' | 'hard' | 'right' | 'easy' | 'missed' | 'less' | 'short';
 
 /** How a finished training went. */
 export interface Went {
@@ -32,6 +32,8 @@ export interface Went {
 export interface Report {
   /** Done as a share of what was planned: work in the hard parts, or time. */
   share: number;
+  /** The same for as much of it as there was. Less than 1 if the watts were turned down. */
+  held?: number;
   /** How hard it felt, 1 to 10, if the rider has said so. */
   effort?: number;
   /** Seconds in which the legs couldn't follow the trainer. */
@@ -40,22 +42,38 @@ export interface Report {
   ftp: number;
 }
 
+/** The share of the work from which on a training counts as finished, and as done in full. */
+const FINISHED = 0.88;
+const FULL = 0.96;
+
 export function judgeSession(planned: number, r: Report): Went {
   const more = r.effort === undefined ? 0 : r.effort - planned;
-  if (r.share < 0.88 || r.gaveWay >= 20 || more >= 3) return { outcome: 'failed', shift: r.ftp < 0 ? -1 : -2 };
+  const gave = r.gaveWay >= 20;
+  // As far as it went, it went as it should, with all the watts and no harder than the whole of it: it wasn't the legs.
+  const short = r.share < FINISHED && (r.held ?? 1) >= FULL && !gave && r.effort !== undefined && more <= 0;
+  if (short) return { outcome: 'short', shift: -1 };
+  if (r.share < FINISHED || gave || more >= 3) return { outcome: 'failed', shift: r.ftp < 0 ? -1 : -2 };
   // Whoever turned the watts down a little found it too hard, whatever they say afterwards.
-  if (more >= 2 || r.effort === 10 || r.share < 0.96) return { outcome: 'hard', shift: -1 };
+  if (more >= 2 || r.effort === 10 || r.share < FULL) return { outcome: 'hard', shift: -1 };
   if (more <= -2 && r.share >= 0.97) return { outcome: 'easy', shift: r.ftp > 0 ? 0 : 1 };
   return { outcome: 'right', shift: 0 };
 }
 
 /** How much of the work in the hard parts was done. Going over the target doesn't make up for what is missing. */
-export function workDone(ride: Pick<Ride, 'ftp' | 'laps'>, text: string): number {
-  const segments = expand(parseProgram(text));
-  const planned = segments.filter((g) => segmentZone(g, ride.ftp) >= 3).reduce((a, g) => a + ((targetWatts(g.load, 0, ride.ftp) ?? 0) + (targetWatts(g.load, 1, ride.ftp) ?? 0)) * 0.5 * g.duration, 0);
-  if (!planned) return 1;
-  const done = ride.laps.filter((l) => l.zone >= 3).reduce((a, l) => a + Math.min(l.power ?? 0, 1.05 * (l.target ?? Infinity)) * (l.end - l.start), 0);
-  return done / planned;
+export function workDone(ride: Pick<Ride, 'ftp' | 'laps'>, text: string): Required<Pick<Report, 'share' | 'held'>> {
+  const hard = expand(parseProgram(text)).filter((g) => segmentZone(g, ride.ftp) >= 3);
+  /** The work that the plan has for the first seconds of the hard parts. */
+  const asked = (seconds: number) =>
+    hard.reduce((a, g) => {
+      const t = Math.min(seconds, g.duration);
+      seconds -= t;
+      return a + ((targetWatts(g.load, 0, ride.ftp) ?? 0) + (targetWatts(g.load, 1, ride.ftp) ?? 0)) * 0.5 * t;
+    }, 0);
+  const all = asked(Infinity);
+  const laps = ride.laps.filter((l) => l.zone >= 3);
+  const done = laps.reduce((a, l) => a + Math.min(l.power ?? 0, 1.05 * (l.target ?? Infinity)) * (l.end - l.start), 0);
+  const sofar = asked(laps.reduce((a, l) => a + l.end - l.start, 0));
+  return { share: all ? done / all : 1, held: sofar ? done / sofar : 1 };
 }
 
 export const rungOf = (s: Pick<Session, 'rung'>): [family: string, level: number] | null => {

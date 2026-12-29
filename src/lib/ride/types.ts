@@ -39,6 +39,8 @@ export interface RideSummary {
   trace: number[]; // power, resampled for thumbnails
   /** What the ride says about the rider's fitness. Missing in rides from before version 1.6 until Derny has caught up. */
   evidence?: Evidence;
+  /** The way in which Derny has read all this. Missing in rides from before version 1.9.1 until Derny has caught up. */
+  read?: number;
   /** Seconds of heart rate that are left out because they can't be right. Missing in the same way before version 1.9. */
   lost?: number;
 }
