@@ -1,4 +1,5 @@
-import type { TestKind } from '../workout/types';
+import type { Who } from '../route/pace';
+import type { Course, TestKind } from '../workout/types';
 
 export type Sport = 'bike' | 'run' | 'swim' | 'strength' | 'race';
 export type GoalId = 'sprint' | 'olympic' | 'half' | 'ironman' | 'longride' | 'ftp' | 'fitness';
@@ -49,6 +50,8 @@ export interface PlanInput {
   swim400?: number;
   /** False if the FTP is only a guess, so the plan starts with a test. */
   ftpKnown: boolean;
+  /** The road of the race, and the rider that its watts and times are worked out for. */
+  course?: { route: string; who: Who };
   /** Set when a running plan is adjusted, so that it goes on from where the rider has got to. */
   progress?: { walk: number | null; levels: Record<string, number> };
 }
@@ -91,8 +94,9 @@ export interface Session {
   /** Minutes of it that are easy. */
   easy: number;
   why: string;
-  /** Rides: the workout, in Derny's workout language. */
+  /** Rides: the workout, in Derny's workout language, and the road it follows. */
   text?: string;
+  course?: Course;
   test?: TestKind;
   /** Everything else: what to do, line by line. */
   steps?: string[];
@@ -112,7 +116,7 @@ export interface Session {
 }
 
 /** What a training consists of. */
-export type Content = Pick<Session, 'name' | 'minutes' | 'load' | 'effort' | 'zone' | 'easy' | 'why' | 'text' | 'test' | 'steps' | 'rung'>;
+export type Content = Pick<Session, 'name' | 'minutes' | 'load' | 'effort' | 'zone' | 'easy' | 'why' | 'text' | 'course' | 'test' | 'steps' | 'rung'>;
 
 export interface PlanWeek {
   start: string; // Monday
@@ -135,6 +139,8 @@ export interface Plan {
   from: string;
   /** The rider doesn't want to hear about missed trainings before this day. */
   quietUntil?: string;
+  /** The rider has said that their race is none of those whose road Derny knows. */
+  elsewhere?: boolean;
   /** Ended by the rider. Kept so that other devices learn about it. */
   ended?: boolean;
 }

@@ -11,6 +11,7 @@ import './styles/base.css';
 import './styles/track.css';
 import './styles/screens.css';
 import './styles/ride.css';
+import './styles/road.css';
 import { App } from './ui/app';
 import { path } from './ui/router';
 import { loadPlanDraft } from './ui/screens/plan/draft';

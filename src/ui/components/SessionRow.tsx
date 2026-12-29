@@ -3,17 +3,23 @@ import { goalOf } from '../../lib/plan/goals';
 import { didIt, resultOf, statusOf, undoResult } from '../../lib/plan/live';
 import { sessionShape, type Drawn } from '../../lib/plan/shape';
 import type { Session, Sport } from '../../lib/plan/types';
+import { routeOf } from '../../lib/route/road';
 import { plan } from '../../lib/store/state';
 import { hours } from '../format';
 import { IconCheck, SportMark } from '../icons';
 import { href } from '../router';
 import { toast } from '../toast';
 import { Name } from './Name';
+import { MiniRoad } from './MiniRoad';
+import { partsOf } from './RoadView';
 import { MiniPlan } from './Velodrome';
 
 /** A small lap for any training: rides show their steps, the others a sign for their sport. */
-export function MiniSession({ s, width = 92, height = 54 }: { s: Drawn; width?: number; height?: number }) {
+export function MiniSession({ s, width = 92, height = 54 }: { s: Drawn & Pick<Session, 'course'>; width?: number; height?: number }) {
   const segments = useMemo(() => sessionShape(s, plan.value ? goalOf(plan.value.input) : undefined), [s]);
+  const road = s.course && !s.course.timed ? routeOf(s.course.route) : null;
+  const parts = useMemo(() => (road ? partsOf(s.course, segments, 200) : []), [s, segments]);
+  if (road && parts.length) return <MiniRoad route={road} parts={parts} width={width} height={height} />;
   return (
     <MiniPlan segments={segments} ftp={200} zone={s.sport === 'strength' ? 0 : s.zone} width={width} height={height}>
       {s.sport !== 'bike' && (

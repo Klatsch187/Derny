@@ -22,6 +22,8 @@ export interface Goal {
   taper: number[];
   /** Power on the bike on the day, in percent of FTP, and how long the parts take roughly, in minutes. */
   race: { percent: number; parts: { swim: number; bike: number; run: number } };
+  /** The road of the race, if Derny knows it. */
+  course?: PlanInput['course'];
 }
 
 /**
@@ -122,10 +124,10 @@ export const GOALS: Goal[] = [
   },
 ];
 
-/** A goal, with the long ride event stretched to its distance. */
-export function goalOf(input: Pick<PlanInput, 'goal' | 'km'>): Goal {
+/** A goal, with the long ride event stretched to its distance, and with the road of the race. */
+export function goalOf(input: Pick<PlanInput, 'goal' | 'km' | 'course'>): Goal {
   const g = GOALS.find((x) => x.id === input.goal)!;
-  if (g.id !== 'longride') return g;
+  if (g.id !== 'longride') return input.course ? { ...g, course: input.course } : g;
   const km = input.km ?? 150;
   const day = (km / 26) * 60;
   const longest = Math.round((Math.min(330, day * 0.72) / 15)) * 15;

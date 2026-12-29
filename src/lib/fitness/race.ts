@@ -36,6 +36,8 @@ export interface Race {
   hold: number;
   /** Time lost to corners, wind and traffic, as a share. */
   lost: number;
+  /** The road itself, if Derny knows it. */
+  slopes?: Slopes;
 }
 
 export const RACES: Race[] = [
@@ -56,7 +58,7 @@ const CHAIN = 0.975;
 const BIKE = 10; // kg, with bottles and clothes
 const G = 9.81;
 /** Nobody rides down faster than that on average. */
-const DOWN = 13.5; // m/s
+export const DOWN = 13.5; // m/s
 
 /** Speed in m/s at a power on a slope. */
 export function speedAt(watts: number, slope: number, kg: number, drag: number): number {
@@ -64,21 +66,53 @@ export function speedAt(watts: number, slope: number, kg: number, drag: number):
   const angle = Math.atan(slope);
   const pull = m * G * (TYRES * Math.cos(angle) + Math.sin(angle));
   const air = 0.5 * AIR * drag;
-  let lo = 0.5;
-  let hi = 30;
+  // From above, Newton's steps come down to the speed without ever passing it.
+  let v = 30;
   for (let i = 0; i < 40; i++) {
-    const v = (lo + hi) / 2;
-    if (air * v ** 3 + pull * v > watts * CHAIN) hi = v;
-    else lo = v;
+    const step = (air * v * v * v + pull * v - watts * CHAIN) / (3 * air * v * v + pull);
+    if (!(step > 1e-6)) break;
+    v -= step;
   }
-  return (lo + hi) / 2;
+  return Math.max(0.5, v);
 }
 
 export const dragOf = (r: Pick<Racer, 'kg' | 'position'>) => DRAG[r.position] * (r.kg / 75) ** 0.45;
 
+/**
+ * The power for a slope, seen from the one on the flat.
+ *
+ * Where it goes up, more power saves a lot of time, and where it goes down hardly any. Seven cyclists who rode ups and
+ * downs of 5% with 5% more and 5% less power needed 3670 instead of 3758 seconds, at the same average power, heart rate
+ * and effort (Atkinson, Peacock and Law, 2007). But two of them couldn't keep it up to the end, and the winner of a
+ * hilly Ironman stayed within 7% of his average (Pryor and others, 2018). So it is a tenth on top where the road goes
+ * up by 5%, and little more where it gets steeper. Down from 6% on, the legs only keep turning.
+ */
+export const effortOn = (slope: number) => (slope >= 0 ? 1 + 2 * Math.min(0.05, slope) + Math.min(0.07, Math.max(0, slope - 0.05)) : 1 + 10 * Math.max(-0.06, slope));
+
+export type Slopes = readonly (readonly [slope: number, metres: number])[];
+
+/** Seconds for a road of which every slope is known. `watts` is the normalized power. */
+export function slopeTime(slopes: Slopes, watts: number, kg: number, drag: number): number {
+  let flat = watts;
+  let seconds = 0;
+  for (let i = 0; i < 3; i++) {
+    let hard = 0;
+    seconds = 0;
+    for (const [slope, metres] of slopes) {
+      const effort = effortOn(slope);
+      const s = metres / Math.min(DOWN, speedAt(flat * effort, slope, kg, drag));
+      seconds += s;
+      hard += effort ** 4 * s;
+    }
+    flat = watts / (hard / seconds) ** 0.25;
+  }
+  return seconds;
+}
+
 /** Seconds for a course at a power that is spread like riders spread it: more uphill, little downhill. */
-export function rideTime(race: Pick<Race, 'km' | 'climb' | 'up' | 'lost'>, watts: number, r: Pick<Racer, 'kg' | 'position'>): number {
+export function rideTime(race: Pick<Race, 'km' | 'climb' | 'up' | 'lost' | 'slopes'>, watts: number, r: Pick<Racer, 'kg' | 'position'>): number {
   const drag = dragOf(r);
+  if (race.slopes) return slopeTime(race.slopes, watts, r.kg, drag) * (1 + race.lost);
   const metres = race.km * 1000;
   if (race.up) return (metres / speedAt(watts, race.climb / metres, r.kg, drag)) * (1 + race.lost);
   // The hillier, the steeper the hills. What goes up comes down again.

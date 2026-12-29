@@ -22,6 +22,8 @@ export interface RaceSetup {
   swim400?: number;
   /** Length and climbing of the rider's own courses. */
   courses?: Partial<Record<RaceId, { km?: number; climb?: number }>>;
+  /** Roads that Derny knows, by the race. Null if the rider's race is another one. */
+  roads?: Partial<Record<RaceId, string | null>>;
   /** Finishing times to aim for, in seconds. */
   goals?: Partial<Record<RaceId, number | undefined>>;
   /** An FTP to aim for. */
@@ -58,6 +60,8 @@ export interface Prefs {
   planHint: boolean;
   /** How many minutes the rider had when they last said so. */
   minutes: number | null;
+  /** Which of Derny's workouts are open: roads or intervals. */
+  shelf: 'routes' | 'intervals';
 }
 
 /** One day's body numbers. All optional. */
@@ -84,4 +88,4 @@ export interface Backup {
 }
 
 export const DEFAULT_PROFILE: Profile = { ftp: 200, weight: 75, maxHr: 190, restingHr: 60, set: false, ftpHistory: [], updatedAt: 0 };
-export const DEFAULT_PREFS: Prefs = { sound: true, voice: false, autoPause: true, cadenceLight: true, minutes: null, appHint: true, planHint: true };
+export const DEFAULT_PREFS: Prefs = { sound: true, voice: false, autoPause: true, cadenceLight: true, minutes: null, appHint: true, planHint: true, shelf: 'routes' };

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { gainAfter, improved, levers, missing, neededFor, predict, RACES, SPREAD, type Legs, type Position, type Race, type RaceId, type Racer } from '../../lib/fitness/race';
-import { doubtNow, planned, raceOf, racer, saveRace } from '../../lib/fitness/rider';
+import { doubtNow, eventFor, planned, raceOf, racer, saveRace } from '../../lib/fitness/rider';
+import { EVENTS } from '../../lib/route/events';
 import { daysBetween } from '../../lib/plan/build';
 import { profile } from '../../lib/store/state';
 import { todayKey } from '../../lib/today';
@@ -197,6 +198,8 @@ function Splits({ race, legs, r, known }: { race: Race; legs: Legs; r: Racer; kn
 /** Course, bike and the times that the prediction is made of. */
 function Setup({ race, r, asked }: { race: Race; r: Racer; asked: ('run' | 'swim')[] }) {
   const { race: setup } = profile.value;
+  const known = EVENTS.filter((e) => e.goal === race.id);
+  const road = eventFor(race.id);
   const course = (patch: { km?: number; climb?: number }) => void saveRace({ courses: { ...setup?.courses, [race.id]: { ...setup?.courses?.[race.id], ...patch } } });
   return (
     <section>
@@ -209,9 +212,21 @@ function Setup({ race, r, asked }: { race: Race; r: Racer; asked: ('run' | 'swim
             </button>
           ))}
         </div>
+        {known.length > 0 && (
+          <div class="choice choice-wide" role="group" aria-label="Course">
+            {known.map((e) => (
+              <button key={e.route} aria-pressed={road === e} onClick={() => void saveRace({ roads: { ...setup?.roads, [race.id]: e.route } })}>
+                {e.short}
+              </button>
+            ))}
+            <button aria-pressed={!road} onClick={() => void saveRace({ roads: { ...setup?.roads, [race.id]: null } })}>
+              Another
+            </button>
+          </div>
+        )}
         <div class="numbers-fields">
           {!race.swim && <NumberField label="Distance" unit="km" value={race.km} min={2} max={400} step={0.1} onChange={(km) => km && course({ km })} />}
-          <NumberField label="Climbing" unit="m" value={race.climb} min={0} max={9000} onChange={(climb) => climb !== undefined && course({ climb })} />
+          {!road && <NumberField label="Climbing" unit="m" value={race.climb} min={0} max={9000} onChange={(climb) => climb !== undefined && course({ climb })} />}
           {race.swim > 0 && !asked.includes('swim') && <TimeField label="400 m swim" value={r.swim400} min={220} max={1200} example="8:40" onChange={(swim400) => swim400 && void saveRace({ swim400 })} />}
           {race.run > 0 && !asked.includes('run') && <TimeField label="10 km run" value={r.run10k} min={1500} max={6000} example="52:30" onChange={(run10k) => run10k && void saveRace({ run10k })} />}
         </div>

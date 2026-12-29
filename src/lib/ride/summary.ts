@@ -17,7 +17,8 @@ import {
   type Stream,
 } from '../metrics/power';
 import { keyZone, segmentName, segmentZone } from '../workout/plan';
-import type { Range, Segment } from '../workout/types';
+import { roadOf, slopeName } from '../route/rides';
+import type { Course, Range, Segment } from '../workout/types';
 import { cadenceHeld } from './cadence';
 import type { Lap, Pause, Streams } from './engine';
 import type { Ride, RideLap, RideSummary } from './types';
@@ -64,12 +65,15 @@ export function trusted(streams: Streams, pauses: Pause[]): { streams: Streams; 
   return { streams: { ...streams, heart }, lost };
 }
 
-export function summarizeLaps(laps: Lap[], segments: Segment[], streams: Streams, ftp: number, aims: Range[] = []): RideLap[] {
+export function summarizeLaps(laps: Lap[], segments: Segment[], streams: Streams, ftp: number, aims: Range[] = [], course?: Course): RideLap[] {
+  const road = roadOf(course, segments.length);
   return laps.map((l) => {
     const seg = l.segment === null ? null : (segments[l.segment] ?? null);
     const aim = l.segment === null ? undefined : aims[l.segment];
+    const leg = seg && road?.legs[seg.index];
+    const at = (position: number) => Math.round((leg![0] + (leg![1] - leg![0]) * Math.min(1, Math.max(0, position - seg!.start) / seg!.duration)) * 1000) / 1000;
     return {
-      name: seg ? segmentName(seg, segments, ftp) : 'Extra time',
+      name: leg ? slopeName(road!.route, leg) : seg ? segmentName(seg, segments, ftp) : 'Extra time',
       zone: seg ? segmentZone(seg, ftp) : 1,
       start: l.start,
       end: l.end,
@@ -78,6 +82,7 @@ export function summarizeLaps(laps: Lap[], segments: Segment[], streams: Streams
       cadence: average(streams.cadence, l),
       heart: average(streams.heart, l),
       ...(aim ? { aim } : {}),
+      ...(leg ? { road: [at(l.place?.[0] ?? seg.start), at(l.place?.[1] ?? seg.end)] as [number, number] } : {}),
     };
   });
 }
@@ -122,14 +127,20 @@ export function reread(ride: Ride, recorded: Streams): Ride {
   return { ...ride, laps, summary: { ...ride.summary, ...pulse(streams, laps, ride, ride.pauses), lost } };
 }
 
+/** Metres in every second: on a road as fast as it went there, everywhere else as fast as it would go on the flat. */
+export function speedsOf(laps: Pick<RideLap, 'start' | 'end' | 'road'>[], watts: Stream, kg: number): number[] {
+  const speeds = watts.map((w) => virtualSpeed(w ?? 0, kg));
+  for (const l of laps) if (l.road && l.end > l.start) speeds.fill(((l.road[1] - l.road[0]) * 1000) / (l.end - l.start), l.start, l.end);
+  return speeds;
+}
+
 export function summarize(streams: Streams, laps: RideLap[], who: { ftp: number; maxHr: number; weight: number }, pauses: Pause[] = []): RideSummary {
   const watts = fillGaps(streams.power);
   const seconds = watts.length;
   const np = normalizedPower(watts);
   const kj = workKj(watts);
   const powerZones = powerZoneSeconds(streams.power, who.ftp);
-  let distance = 0;
-  for (const w of watts) distance += virtualSpeed(w, who.weight);
+  const distance = speedsOf(laps, watts, who.weight).reduce((a, v) => a + v, 0);
   return {
     seconds,
     power: Math.round(mean(watts)),

@@ -54,6 +54,15 @@ export interface Segment {
 
 export type TestKind = 'ramp' | '20min';
 
+/** The road that a workout follows. */
+export interface Course {
+  route: string;
+  /** For every step of the timeline the part of the road, in km. Null for steps beside it, like the warm-up. */
+  legs: ([from: number, to: number] | null)[];
+  /** The steps last as long as they say, however hard they are ridden. Otherwise each ends where its part of the road does. */
+  timed?: boolean;
+}
+
 export interface Workout {
   id: string;
   name: string;
@@ -61,6 +70,7 @@ export interface Workout {
   text: string;
   builtin?: boolean;
   test?: TestKind;
+  course?: Course;
   createdAt: number;
   updatedAt: number;
   deleted?: boolean;

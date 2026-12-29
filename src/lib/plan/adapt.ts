@@ -82,7 +82,7 @@ export const rungOf = (s: Pick<Session, 'rung'>): [family: string, level: number
   return [family, Number(level)];
 };
 
-const CONTENT = ['name', 'minutes', 'load', 'effort', 'zone', 'easy', 'why', 'text', 'test', 'steps', 'rung'] as const satisfies (keyof Content)[];
+const CONTENT = ['name', 'minutes', 'load', 'effort', 'zone', 'easy', 'why', 'text', 'course', 'test', 'steps', 'rung'] as const satisfies (keyof Content)[];
 
 export const contentOf = (s: Session): Content => Object.fromEntries(CONTENT.flatMap((k) => (s[k] === undefined ? [] : [[k, s[k]]]))) as unknown as Content;
 

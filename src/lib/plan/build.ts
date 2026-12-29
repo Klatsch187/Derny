@@ -264,7 +264,7 @@ export function fill(input: PlanInput, style: StyleId, o: Outline): Omit<Session
           }
           const brick = runs && running && w.phase !== 'base' && w.kind === 'load' && w.run >= 25 && free >= BRICK_ROOM && w.ride >= 60 && budget >= w.ride + w.run + 15 ? clamp(five(w.run * 0.3), 15, 30) : 0;
           const minutes = Math.min(w.ride, free - brick);
-          add(s, longRide(minutes, w.kind === 'rest' ? 'base' : w.phase, goal, style));
+          add(s, longRide(minutes, w.kind === 'rest' ? 'base' : w.phase, goal, style, o.weeks.indexOf(w)));
           if (brick && !slots.some((x) => x.day === s.day && x.sport === 'run')) add(s, brickRun(input, brick), 'brick', 'run');
           break;
         }

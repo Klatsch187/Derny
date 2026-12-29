@@ -7,7 +7,8 @@ import { changeBy, lessonOf } from '../../lib/fitness/now';
 import { dayKey } from '../../lib/metrics/form';
 import { hm } from '../../lib/span';
 import { PEAK_DURATIONS } from '../../lib/metrics/power';
-import { HEART_ZONES, POWER_ZONES } from '../../lib/metrics/zones';
+import { HEART_ZONES, POWER_ZONES, powerZone } from '../../lib/metrics/zones';
+import { climbingOf, routeOf } from '../../lib/route/road';
 import { rateRide } from '../../lib/plan/live';
 import type { Streams } from '../../lib/ride/engine';
 import { ftpFromTest, trusted } from '../../lib/ride/summary';
@@ -19,6 +20,8 @@ import { spanLabel } from '../charts/Trends';
 import { EffortPicker } from '../components/Effort';
 import { Facts, Fold } from '../components/Facts';
 import { Name } from '../components/Name';
+import { RoadView } from '../components/RoadView';
+import { runsOf } from '../components/runs';
 import { SendToStrava, StravaState } from '../components/SendToStrava';
 import { asksFor, Keep, Taught } from '../components/Taught';
 import { Velodrome } from '../components/Velodrome';
@@ -63,6 +66,15 @@ export function RideDetail({ id }: { id: string }) {
   const streams = useMemo(() => data && ride && trusted(data.streams, ride.pauses).streams, [ride?.id, data]);
   const segments = useMemo(() => (ride && streams ? lapSegments(ride, streams) : []), [ride?.id, streams]);
   const trail = useMemo(() => (ride && streams ? trailOf(streams, ride.ftp) : []), [ride?.id, streams]);
+  /** What was ridden of the road, with the watts that it took. */
+  const ridden = useMemo(
+    () =>
+      (ride?.laps ?? []).flatMap((l) =>
+        l.road && l.road[1] - l.road[0] > 0.01 ? [{ from: l.road[0], to: l.road[1], zone: powerZone(l.power ?? 0, ride!.ftp), watts: l.power ?? 0, start: l.start, seconds: l.end - l.start }] : [],
+      ),
+    [ride],
+  );
+  const road = ridden.length ? routeOf(ride!.course?.route ?? '') : null;
 
   if (!ride) {
     return (
@@ -134,6 +146,22 @@ export function RideDetail({ id }: { id: string }) {
         <h2 class="sr">Charts</h2>
         {data === null ? <p class="soft">Charts are only on the device you rode with.</p> : streams && <RideChart streams={streams} laps={ride.laps} summary={s} ftp={ride.ftp} />}
       </section>
+
+      {road && (
+        <section class="detail-wide">
+          <h2>Road</h2>
+          <div class="road-facts">
+            <Facts
+              list={[
+                [one(ridden.reduce((a, p) => a + p.to - p.from, 0)), 'km'],
+                [climbingOf(road, ...runsOf(ridden.map((p) => ({ ...p, zone: 0 })))), 'm up'],
+                [!ride.course!.timed && one((ridden.reduce((a, p) => a + p.to - p.from, 0) / ridden.reduce((a, p) => a + p.seconds, 0)) * 3600), 'km/h'],
+              ]}
+            />
+          </div>
+          <RoadView route={road} parts={ridden} />
+        </section>
+      )}
 
       <section>
         <h2>Power zones</h2>

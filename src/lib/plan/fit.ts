@@ -35,7 +35,7 @@ export function fitted(s: Session, minutes: number, p: Pick<Plan, 'input' | 'sty
       if (long) return longRun(input, m, walk, phase, goal);
       return s.role === 'brick' ? brickRun(input, m) : easyRun(input, m, walk, /strides/.test(s.name));
     }
-    if (long) return m >= 45 ? longRide(m, phase, goal, style) : easyRide(m, 0, style);
+    if (long) return m >= 45 ? longRide(m, phase, goal, style, 0, s.course) : easyRide(m, 0, style);
     if (s.name === 'Openers') return openers(m);
     const rung = s.rung ? (s.rung.split(':') as [NonNullable<ReturnType<typeof rungFrom>>[0], string]) : rungFrom(s.name);
     if (rung?.[0] === 'race' && !s.rung) return m >= 25 ? sharpener(m, goal) : openers(m);

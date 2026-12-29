@@ -34,6 +34,8 @@ export interface Lap {
   segment: number | null;
   start: number; // seconds ridden
   end: number;
+  /** On a road: the places in the workout where it began and ended. */
+  place?: [from: number, to: number];
 }
 
 export interface Pause {
@@ -64,6 +66,8 @@ export interface EngineOptions {
   autoPause(): boolean;
   /** Whether the trainer may let go for a moment when the legs are about to stall. Not in a test, where that is the end. */
   letGo?(): boolean;
+  /** On a road, steps end where their part of the road does. How fast the rider gets there with these watts, seen from the planned ones: 1 is as planned. */
+  rate?(segment: Segment, position: number, watts: number, planned: number): number;
   setLoad(c: LoadCommand): void;
 }
 
@@ -101,6 +105,8 @@ export class RideEngine {
   readonly erg = signal(true);
   readonly grade = signal(0);
   readonly index = signal(0); // === segments.length once complete
+  /** How fast time passes in the workout. Only on a road is it ever anything but 1. */
+  readonly rate = signal(1);
   /** The legs were about to stall, so the trainer has let go until they are back up to speed. */
   readonly easing = signal(false);
 
@@ -119,6 +125,7 @@ export class RideEngine {
   private el = 0;
   private lastTick = 0;
   private lapStart = 0;
+  private lapPlace = 0;
   private pausedAt = 0;
   private easeFrom = -Infinity; // ridden seconds at the last resume
   private lastCount = 0;
@@ -312,10 +319,12 @@ export class RideEngine {
     while (left > EPS && this.phase.value === 'running') {
       const seg = this.segment.value;
       const toSecond = Math.floor(this.el + 1 + EPS) - this.el;
-      const toEnd = seg ? Math.max(EPS, seg.end - this.pos) : Infinity;
+      const rate = seg ? this.rateAt(seg) : 1;
+      const toEnd = seg ? Math.max(EPS, (seg.end - this.pos) / rate) : Infinity;
       const h = Math.min(left, toSecond, toEnd);
       this.el += h;
-      this.pos += h;
+      this.pos += h * rate;
+      this.rate.value = rate;
       left -= h;
       if (Math.abs(this.el - Math.round(this.el)) < EPS) {
         this.el = Math.round(this.el);
@@ -327,9 +336,16 @@ export class RideEngine {
     this.publish();
   }
 
+  private rateAt(seg: Segment): number {
+    const planned = targetWatts(seg.load, (this.pos - seg.start) / seg.duration, this.o.ftp);
+    if (!this.o.rate || planned === null || (this.erg.value && this.bias.value === 100)) return 1;
+    const watts = this.erg.value ? (planned * this.bias.value) / 100 : this.latest && this.o.now() - this.latest.at < STALE_AFTER ? (this.latest.power ?? planned) : planned;
+    return clamp(this.o.rate(seg, this.pos, watts, planned), 0.1, 5);
+  }
+
   private enter(index: number, position: number) {
     this.closeLap();
-    this.pos = position;
+    this.pos = this.lapPlace = position;
     this.index.value = index;
     this.lastCount = 0;
     this.publish();
@@ -344,7 +360,7 @@ export class RideEngine {
 
   private countdown(seg: Segment) {
     if (seg.duration < 10) return;
-    const n = Math.ceil(seg.end - this.pos - EPS);
+    const n = Math.ceil((seg.end - this.pos) / this.rate.value - EPS);
     if (n <= 3 && n >= 1 && n !== this.lastCount) {
       this.lastCount = n;
       this.emit({ type: 'countdown', seconds: n });
@@ -352,9 +368,16 @@ export class RideEngine {
   }
 
   private closeLap() {
+    const lap = this.lap();
+    if (lap) this.laps.push(lap);
+    this.lapStart = Math.round(this.el);
+  }
+
+  /** The one that is going on, or null if it has only just begun. */
+  private lap(): Lap | null {
     const end = Math.round(this.el);
-    if (end > this.lapStart) this.laps.push({ segment: this.segment.value ? this.index.value : null, start: this.lapStart, end });
-    this.lapStart = end;
+    if (end <= this.lapStart) return null;
+    return { segment: this.segment.value ? this.index.value : null, start: this.lapStart, end, ...(this.o.rate ? { place: [this.lapPlace, this.pos] as [number, number] } : {}) };
   }
 
   private isActive() {
@@ -414,9 +437,7 @@ export class RideEngine {
   /* ---------- saving and restoring ---------- */
 
   snapshot(): EngineSnapshot {
-    const laps = [...this.laps];
-    const end = Math.round(this.el);
-    if (end > this.lapStart) laps.push({ segment: this.segment.value ? this.index.value : null, start: this.lapStart, end });
+    const lap = this.lap();
     return {
       startedAt: this.startedAt,
       position: this.pos,
@@ -425,7 +446,7 @@ export class RideEngine {
       erg: this.erg.value,
       grade: this.grade.value,
       streams: this.streams,
-      laps,
+      laps: lap ? [...this.laps, lap] : [...this.laps],
       pauses: this.pauses,
     };
   }
@@ -443,6 +464,7 @@ export class RideEngine {
     const open = last && last.end >= this.el ? last : null;
     this.laps.push(...(open ? s.laps.slice(0, -1) : s.laps));
     this.lapStart = open ? open.start : this.el;
+    this.lapPlace = open?.place?.[0] ?? this.pos;
     this.pauses.push(...s.pauses);
     const i = this.segments.findIndex((seg) => this.pos < seg.end - EPS);
     this.index.value = i < 0 ? this.segments.length : i;

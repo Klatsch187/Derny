@@ -1,5 +1,5 @@
 import type { Evidence } from '../fitness/evidence';
-import type { Range, TestKind } from '../workout/types';
+import type { Course, Range, TestKind } from '../workout/types';
 import type { Pause, Streams } from './engine';
 
 export interface RideLap {
@@ -13,6 +13,8 @@ export interface RideLap {
   heart: number | null;
   /** The cadence that was asked for. */
   aim?: Range;
+  /** The part of the road that was ridden, in km. */
+  road?: [from: number, to: number];
 }
 
 export interface RideSummary {
@@ -24,7 +26,7 @@ export interface RideSummary {
   load: number;
   kj: number;
   kcal: number;
-  distance: number; // m, on a flat virtual road
+  distance: number; // m, on the road or on a flat virtual one
   cadence: number | null;
   heart: number | null;
   maxHeart: number | null;
@@ -53,6 +55,8 @@ export interface Ride {
   workoutId: string | null;
   workoutText: string | null;
   test?: TestKind;
+  /** The road the workout follows. How much of it was ridden is in the laps. */
+  course?: Course;
   ftp: number;
   maxHr: number;
   weight: number;

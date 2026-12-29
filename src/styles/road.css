@@ -1,0 +1,251 @@
+/* ---------- roads ---------- */
+
+.map {
+  position: relative;
+  overflow: hidden;
+  background: var(--asphalt);
+  border-radius: 14px;
+  isolation: isolate;
+}
+/* The maps are made for daylight. Turned around and dimmed they leave the light to the road. */
+.map-tiles {
+  position: absolute;
+  inset: 0;
+  filter: invert(1) hue-rotate(180deg) brightness(0.72) saturate(0.35);
+  mix-blend-mode: screen;
+}
+.map-tiles img {
+  position: absolute;
+  max-width: none;
+}
+.map svg {
+  position: absolute;
+  inset: 0;
+}
+.map-edge,
+.map-road {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.map-edge {
+  stroke: var(--ink);
+  stroke-width: 7.5;
+}
+.map-road {
+  stroke-width: 4;
+}
+.map-dot {
+  fill: var(--chalk);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+/* The map has its own names. These are for when there is no connection. */
+.map-name {
+  font: 600 12.5px var(--text);
+  fill: var(--chalk-2);
+  paint-order: stroke;
+  stroke: var(--asphalt);
+  stroke-width: 4px;
+  animation: map-name 0.3s 1.5s backwards;
+}
+.map[data-seen] .map-name {
+  display: none;
+}
+@keyframes map-name {
+  from {
+    opacity: 0;
+  }
+}
+.map-credit {
+  position: absolute;
+  left: 7px;
+  bottom: 3px;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--chalk-2);
+  text-shadow: 0 0 3px var(--asphalt), 0 0 3px var(--asphalt);
+}
+
+.heights {
+  touch-action: pan-y;
+}
+.heights svg {
+  display: block;
+  overflow: visible;
+}
+.heights-rest {
+  fill: var(--bank-high);
+}
+.heights-name {
+  font: 600 13px var(--text);
+  fill: var(--chalk);
+  paint-order: stroke;
+  stroke: var(--asphalt);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.heights-at {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.road .map {
+  height: clamp(210px, 58vw, 300px);
+}
+.road .heights {
+  margin-top: 6px;
+}
+.road figcaption {
+  min-height: 21px;
+  margin-top: 4px;
+}
+.route-head {
+  margin-bottom: 14px;
+}
+.route-head .row-numbers {
+  font-size: 17px;
+}
+.route-side {
+  align-content: start;
+  gap: 18px;
+}
+.route-side .facts {
+  margin-top: 8px;
+}
+.zonebars + .fold {
+  margin-top: 26px;
+}
+.route-side .btn-main {
+  flex: 1;
+  max-width: 260px;
+}
+.climbs td:first-child {
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  /* The map from edge to edge, as the laps are. */
+  .road .map {
+    margin-inline: calc(8px - var(--gutter));
+  }
+}
+@media (min-width: 980px) {
+  .route {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+  .road .map {
+    height: 380px;
+  }
+  .route-side {
+    padding-top: 78px;
+  }
+}
+
+/* During the ride: the map on the left, and next to it what is coming. */
+.ride-road {
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 12px;
+  height: 116px;
+  margin: 2px 12px 8px;
+}
+.ride-road-ahead {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+}
+.ride-road-numbers {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--chalk-2);
+  white-space: nowrap;
+}
+.ride-road-numbers b {
+  font-size: 21px;
+  color: var(--chalk);
+}
+.ride-road .heights-name {
+  font-size: 12px;
+}
+.heights-done {
+  fill: var(--asphalt);
+  opacity: 0.66;
+}
+@media (min-width: 860px) {
+  .ride-road {
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 20px;
+    height: 150px;
+    margin: 4px 24px 12px;
+    max-width: 1500px;
+    width: calc(100% - 48px);
+    justify-self: center;
+  }
+  .ride-road-numbers {
+    justify-content: flex-start;
+    gap: 34px;
+    font-size: 16px;
+  }
+  .ride-road-numbers b {
+    font-size: 26px;
+  }
+}
+@media (max-height: 740px) and (orientation: portrait) {
+  .ride-road {
+    grid-template-columns: 92px minmax(0, 1fr);
+    height: 92px;
+    margin-bottom: 4px;
+  }
+}
+/* On its side, a phone has the road next to the lap. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .ride-road {
+    grid-area: 2 / 1;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 6px;
+    width: 178px;
+    height: auto;
+    margin: 0 0 8px 10px;
+  }
+  .ride-road-numbers > :nth-child(3) {
+    display: none;
+  }
+}
+
+/* ---------- the race ---------- */
+
+.event {
+  max-width: 560px;
+  padding-inline: 14px;
+  border: 2px solid var(--seam);
+  border-radius: 18px;
+}
+.event[aria-pressed='true'] {
+  border-color: var(--chalk);
+}
+.event .row-text b {
+  font-size: 17px;
+}
+.event .tick {
+  margin-left: auto;
+}
+.notice-race .mini {
+  align-self: center;
+}
+.race-climbs {
+  margin-block: 18px 10px;
+}
+.road-facts {
+  max-width: 420px;
+  margin-bottom: 14px;
+}
+
+.shelf > .choice {
+  max-width: 420px;
+  margin-bottom: 8px;
+}

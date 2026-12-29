@@ -6,7 +6,8 @@ import { strengthOf } from '../../../lib/plan/strength';
 import { todayKey } from '../../../lib/today';
 import type { GoalId, PlanInput, StyleId } from '../../../lib/plan/types';
 import { kvDelete, kvGet, kvSet } from '../../../lib/store/db';
-import { plan, realRides } from '../../../lib/store/state';
+import type { Event } from '../../../lib/route/events';
+import { plan, realRides, whoRides } from '../../../lib/store/state';
 
 /** The answers so far, while a plan is being made. Kept when the app is closed in between. */
 export interface PlanDraft {
@@ -76,7 +77,10 @@ export function edit(patch: Partial<PlanInput>) {
   const d = planDraft.value;
   if (!d) return;
   const input = { ...d.input, ...patch };
-  for (const k of ['event', 'run10k', 'swim400'] as const) if (input[k] === undefined) delete input[k];
+  for (const k of ['event', 'course', 'run10k', 'swim400'] as const) if (input[k] === undefined) delete input[k];
   put({ ...d, input });
 }
+/** The race itself: its day, its name and its road. */
+export const pickEvent = (e: Event | null) => edit(e ? { date: e.date, event: e.name, course: { route: e.route, who: whoRides() } } : { event: undefined, course: undefined });
+
 export const chooseStyle = (style: StyleId) => planDraft.value && put({ ...planDraft.value, style });

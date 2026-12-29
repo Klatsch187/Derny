@@ -1,10 +1,12 @@
 import { computed } from '@preact/signals';
 import { recentTraining } from '../plan/live';
-import { plan, profile, saveProfile } from '../store/state';
+import { plan, profile, saveProfile, setRider } from '../store/state';
 import type { RaceSetup } from '../store/types';
 import { todayKey } from '../today';
 import { FADE } from './curve';
 import { fitness } from './now';
+import { eventOn, roadOfEvent, type Event } from '../route/events';
+import { slopesOf } from '../route/pace';
 import { fadeFrom, RACES, type Race, type Racer } from './race';
 
 /** Everything Derny knows about the rider that decides how a race would go. */
@@ -32,10 +34,27 @@ export const racer = computed((): Racer => {
   return { ftp, kg: weight, fade: endurance.value.fade, position: race?.position ?? 'road', ...(run10k ? { run10k } : {}), ...(swim400 ? { swim400 } : {}) };
 });
 
+setRider(() => racer.value);
+
 export const saveRace = (patch: Partial<RaceSetup>) => saveProfile({ race: { ...profile.value.race, ...patch } });
 
-/** A race on the rider's own course, where they have said how long and hilly it is. */
+/** The race whose road Derny knows, if that is the one the rider means: they have picked it, or their plan leads there. */
+export function eventFor(id: Race['id']): Event | null {
+  const picked = profile.value.race?.roads?.[id];
+  if (picked === null) return null;
+  return eventOn(picked ?? (planned.value?.id === id ? plan.value?.input.course?.route : undefined)) ?? null;
+}
+
+/** A race on a road that Derny knows. */
+export function raceOn(e: Event): Race {
+  const road = roadOfEvent(e);
+  return { ...RACES.find((x) => x.id === e.goal)!, km: Math.round(road.km * e.laps), climb: Math.round((road.up * e.laps) / 10) * 10, slopes: slopesOf(road, e.laps) };
+}
+
+/** A race on its real road, or on the rider's own course, where they have said how long and hilly it is. */
 export function raceOf(id: Race['id']): Race {
+  const event = eventFor(id);
+  if (event) return raceOn(event);
   const r = RACES.find((x) => x.id === id)!;
   const own = profile.value.race?.courses?.[id];
   return { ...r, km: own?.km ?? r.km, climb: own?.climb ?? r.climb };

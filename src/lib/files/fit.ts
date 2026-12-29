@@ -1,5 +1,5 @@
 import type { Ride, RideData } from '../ride/types';
-import { virtualSpeed } from '../metrics/power';
+import { speedsOf } from '../ride/summary';
 
 /**
  * Writes a Garmin FIT activity file, which Strava, Garmin Connect, TrainingPeaks and GoldenCheetah import.
@@ -130,6 +130,7 @@ export function encodeFit(ride: Ride, data: RideData): Uint8Array {
   w.write('fileId', [4, 255, 0, Math.floor(ride.startedAt / 1000) & 0x7fffffff, start]);
   w.write('event', [start, 0, 0]); // timer, start
 
+  const speeds = speedsOf(ride.laps, streams.power, ride.weight);
   const distance = new Float64Array(n + 1);
   let nextPause = 0;
   let rrAt = 0;
@@ -140,7 +141,7 @@ export function encodeFit(ride: Ride, data: RideData): Uint8Array {
       w.write('event', [from, 0, 4]); // timer, stop all
       w.write('event', [from + p.ms / 1000, 0, 0]);
     }
-    const speed = virtualSpeed(streams.power[i] ?? 0, ride.weight);
+    const speed = speeds[i]!;
     distance[i + 1] = distance[i]! + speed;
     w.write('record', [clock(i + 1), streams.power[i] ?? null, streams.heart[i] ?? null, streams.cadence[i] ?? null, speed * 1000, distance[i + 1]! * 100]);
     const beats = data.rrCount?.[i] ?? 0;

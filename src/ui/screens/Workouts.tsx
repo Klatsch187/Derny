@@ -1,13 +1,18 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { host } from '../../lib/host';
-import { myWorkouts, profile, saveWorkout } from '../../lib/store/state';
+import { roads } from '../../lib/route/rides';
+import { climbingOf, routeOf } from '../../lib/route/road';
+import { myWorkouts, prefs, profile, savePrefs, saveWorkout, whoRides } from '../../lib/store/state';
 import { importFile } from '../../lib/workout/files';
 import { LIBRARY } from '../../lib/workout/library';
 import { tryParse } from '../../lib/workout/parse';
 import { planStats } from '../../lib/workout/plan';
 import type { Workout } from '../../lib/workout/types';
+import { MiniRoad } from '../components/MiniRoad';
+import { partsOf } from '../components/RoadView';
 import { Amount } from '../components/SessionRow';
 import { MiniPlan } from '../components/Velodrome';
+import { hours, one } from '../format';
 import { IconPlus } from '../icons';
 import { go, href } from '../router';
 import { toast } from '../toast';
@@ -35,6 +40,7 @@ export function Workouts() {
   const input = useRef<HTMLInputElement>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [over, setOver] = useState(false);
+  const { shelf } = prefs.value;
   const take = async (files: Iterable<File>) => setProblems(await importWorkouts(files));
   return (
     <div
@@ -85,9 +91,16 @@ export function Workouts() {
           <Rows list={myWorkouts.value} />
         </section>
       )}
-      <section>
-        <h2 class={myWorkouts.value.length ? undefined : 'sr'}>Included</h2>
-        <Rows list={LIBRARY} />
+      <section class="shelf">
+        <h2 class="sr">Included</h2>
+        <div class="choice choice-wide" role="group" aria-label="Kind">
+          {(['routes', 'intervals'] as const).map((k) => (
+            <button key={k} aria-pressed={shelf === k} onClick={() => void savePrefs({ shelf: k })}>
+              {k === 'routes' ? 'Routes' : 'Intervals'}
+            </button>
+          ))}
+        </div>
+        <Rows list={shelf === 'routes' ? roads(whoRides()) : LIBRARY} />
       </section>
     </div>
   );
@@ -105,17 +118,25 @@ function Rows({ list }: { list: Workout[] }) {
 
 function Row({ w }: { w: Workout }) {
   const { ftp } = profile.value;
-  const { segments, stats } = useMemo(() => {
+  const { segments, stats, route, parts } = useMemo(() => {
     const { segments: s } = tryParse(w.text);
-    return { segments: s, stats: s.length ? planStats(s, ftp) : null };
+    return { segments: s, stats: s.length ? planStats(s, ftp) : null, route: w.course && routeOf(w.course.route), parts: partsOf(w.course, s, ftp) };
   }, [w, ftp]);
   return (
     <li>
       <a class="row" href={href(`/workouts/${w.id}`)}>
-        {stats ? <MiniPlan segments={segments} ftp={ftp} zone={stats.zone} /> : <span class="mini" />}
+        {route ? <MiniRoad route={route} parts={parts} /> : stats ? <MiniPlan segments={segments} ftp={ftp} zone={stats.zone} /> : <span class="mini" />}
         <span class="row-text">
           <b>{w.name}</b>
-          <span class="row-numbers">{stats ? <Amount minutes={stats.seconds / 60} load={Math.round(stats.load)} /> : 'Needs fixing'}</span>
+          <span class="row-numbers">
+            {route && (
+              <>
+                <span>{one(route.km)} km</span>
+                <span>{climbingOf(route, { from: 0, to: route.km })} m</span>
+              </>
+            )}
+            {stats ? route ? <span>{hours(stats.seconds)}</span> : <Amount minutes={stats.seconds / 60} load={Math.round(stats.load)} /> : 'Needs fixing'}
+          </span>
         </span>
       </a>
     </li>

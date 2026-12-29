@@ -5,7 +5,8 @@ import { draft, dropDraft, openSession, saveDraftAsRide } from '../../lib/ride/s
 import { bestNow, cutTo, resultOf, sessionsIn, sessionsOn, statusOf, TIMES, usualTime } from '../../lib/plan/live';
 import type { Session } from '../../lib/plan/types';
 import { todayKey } from '../../lib/today';
-import { activities, body, form, myWorkouts, plan, PLANNED, plannedWorkout, prefs, profile, realRides, rides, savePrefs } from '../../lib/store/state';
+import { activities, body, form, myWorkouts, plan, PLANNED, plannedWorkout, prefs, profile, realRides, rides, savePrefs, whoRides } from '../../lib/store/state';
+import { roads } from '../../lib/route/rides';
 import { LIBRARY } from '../../lib/workout/library';
 import { tryParse } from '../../lib/workout/parse';
 import { planStats } from '../../lib/workout/plan';
@@ -125,7 +126,9 @@ function NextRide() {
   const [picked, setPicked] = useState<number | null>(null);
   const time = picked ?? (due.length ? null : usualTime());
   const first = due.length ? due.map((s, i) => ({ workout: time && !i ? cutTo(s, time) : plannedWorkout(s), label: 'Today', because: null })) : [{ ...bestNow(time!), label: 'Best now' }];
-  const list = [...first.map((x) => x.workout), ...[...myWorkouts.value, ...LIBRARY].filter((w) => !first.some((x) => x.workout.id === w.id))];
+  const who = whoRides();
+  const rest = useMemo(() => [...myWorkouts.value, ...LIBRARY, ...roads(who)], [myWorkouts.value, who]);
+  const list = [...first.map((x) => x.workout), ...rest.filter((w) => !first.some((x) => x.workout.id === w.id))];
   const [chosen, setId] = useState<string | null>(null);
   const index = Math.max(0, list.findIndex((w) => w.id === chosen));
   const workout = list[index]!;

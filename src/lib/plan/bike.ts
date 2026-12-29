@@ -3,13 +3,16 @@ import { expand, parseProgram } from '../workout/parse';
 import { planStats, targetWatts } from '../workout/plan';
 import { durationText } from '../workout/format';
 import { LIBRARY } from '../workout/library';
+import { longClimbs, onClimbs, stretchRide } from '../route/rides';
+import { routeOf } from '../route/road';
+import type { Course } from '../workout/types';
 import type { Goal } from './goals';
 import type { Phase, Session, StyleId } from './types';
 
 /** Rides for a plan, written in Derny's workout language and fitted to the time there is. */
 
 export type Family = 'tempo' | 'sweetspot' | 'threshold' | 'vo2' | 'micro' | 'overunder' | 'race';
-export type Ride = Pick<Session, 'name' | 'minutes' | 'load' | 'effort' | 'zone' | 'easy' | 'why' | 'text' | 'test'>;
+export type Ride = Pick<Session, 'name' | 'minutes' | 'load' | 'effort' | 'zone' | 'easy' | 'why' | 'text' | 'course' | 'test'>;
 
 /** [repetitions, minutes of work, minutes of rest, percent of FTP], from the easiest to the hardest. */
 type Interval = readonly [reps: number, work: number, rest: number, percent: number];
@@ -53,7 +56,7 @@ function effortOf(text: string, least: number): number {
 const known = new Map<string, Pick<Ride, 'minutes' | 'load' | 'zone' | 'easy' | 'effort'>>();
 
 /** Works out load, zone and effort of a finished text. */
-function finish(r: { name: string; text: string; effort: number; why: string }): Ride {
+function finish(r: { name: string; text: string; effort: number; why: string; course?: Course }): Ride {
   let k = known.get(r.text);
   if (!k) {
     // All targets are in percent, so any FTP will do.
@@ -99,7 +102,7 @@ export interface HardOptions {
   level: number;
   /** Time there is, in minutes. */
   most: number;
-  goal: Pick<Goal, 'race'>;
+  goal: Pick<Goal, 'race' | 'course'>;
   /** Use all of that time, with easy riding after the intervals. */
   fill?: boolean;
 }
@@ -140,7 +143,27 @@ function squeezed({ family, level, most, goal }: HardOptions): Ride {
   return finish({ name, effort: above ? 6 : 5, why: WHY[family], text: [`${min(Math.max(4, most - cool - length))} 45-80%`, main, `${min(cool)} 55-40%`].join('\n') });
 }
 
+/** Minutes at race effort on the road of the race, step by step. */
+const RACE_ROAD = [40, 50, 60, 70, 80, 90, 100, 110] as const;
+
+/** Hard rides. If the road of the race is known, its climbs are where the work is done. */
 export function hardRide(o: HardOptions): Ride {
+  const road = o.goal.course && routeOf(o.goal.course.route);
+  if (!road) return intervals(o);
+  const { who } = o.goal.course!;
+  if (o.family === 'race' && o.most >= 40) {
+    // From climb to climb: each step starts at the foot of another one.
+    const climbs = longClimbs(road);
+    const minutes = o.fill ? o.most : Math.min(o.most, RACE_ROAD[Math.min(o.level, RACE_ROAD.length - 1)]! + WARM + COOL);
+    const { name, text, course } = stretchRide(road, who, { km: Math.max(0, climbs[o.level % climbs.length]!.from - 0.3), percent: o.goal.race.percent, minutes });
+    return finish({ name, text, course, effort: 5, why: WHY.race });
+  }
+  const ride = intervals(o);
+  const course = o.family === 'race' ? undefined : onClimbs(ride.text!, road, who);
+  return course ? { ...ride, course } : ride;
+}
+
+function intervals(o: HardOptions): Ride {
   const { level, most, goal } = o;
   let { family } = o;
   if (most <= SHORT) return squeezed(o);
@@ -234,9 +257,28 @@ export const recoveryRide = (minutes: number): Ride =>
     text: [`5m 40-50%`, `${min(Math.max(10, Math.round(minutes) - 10))} 52% @90`, `5m 50-40%`].join('\n'),
   });
 
-/** The long ride of the week. Closer to the event, blocks at race effort move in. */
-export function longRide(minutes: number, phase: Phase, goal: Goal, style: StyleId): Ride {
+/** Where the long rides of the first weeks go when it isn't the road of the race. */
+const ELSEWHERE = ['thunersee', 'emmental', 'zurichsee'] as const;
+
+/**
+ * The long ride on the road of the race. In the first weeks every other one goes elsewhere. Then they start where the
+ * race does, or end where its lap ends, so that every climb gets its turn.
+ */
+function longRoad(m: number, phase: Phase, goal: Goal, style: StyleId, turn: number, like?: Course): Ride {
+  const { route, who } = goal.course!;
+  const base = phase === 'base';
+  const p = EASY[style];
+  const percent = base || phase === 'taper' ? p - 2 : phase === 'peak' ? Math.max(p + 1, goal.race.percent - 2) : p;
+  const road = routeOf(like?.route ?? (base && turn % 2 ? ELSEWHERE[(turn >> 1) % ELSEWHERE.length]! : route)) ?? routeOf(route)!;
+  const back = !like && road.loop && (base ? turn % 4 === 2 : turn % 2 === 1);
+  const { name, text, course } = stretchRide(road, who, { km: back ? road.km : 0, back, percent, minutes: m });
+  return finish({ name, text, course, effort: base ? 4 : 5, why: phase === 'peak' ? 'Endurance, close to race effort' : 'Endurance' });
+}
+
+/** The long ride of the week. Closer to the event, blocks at race effort move in. `like`: the road of the ride it is made from. */
+export function longRide(minutes: number, phase: Phase, goal: Goal, style: StyleId, turn = 0, like?: Course): Ride {
   const m = Math.max(25, Math.floor(minutes / 5) * 5);
+  if (goal.course && m >= 45) return longRoad(m, phase, goal, style, turn, like);
   const warm = m >= 90 ? 15 : 10;
   const cool = m >= 90 ? 10 : 5;
   let body = m - warm - cool;

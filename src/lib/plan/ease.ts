@@ -13,7 +13,7 @@ export function eased(s: Session, input: PlanInput, style: StyleId, walk: number
   const hard = s.effort >= 6;
   const minutes = five(s.minutes * (long ? 0.6 : hard ? 0.75 : 0.65));
   const part = (): Omit<Content, 'rung'> | null => {
-    if (s.sport === 'bike') return long ? longRide(minutes, 'base', goal, style) : hard ? easyRide(Math.max(30, Math.min(60, minutes)), 0, style) : recoveryRide(Math.max(20, minutes));
+    if (s.sport === 'bike') return long ? longRide(minutes, 'base', goal, style, 0, s.course) : hard ? easyRide(Math.max(30, Math.min(60, minutes)), 0, style) : recoveryRide(Math.max(20, minutes));
     if (s.sport === 'run') return long ? longRun(input, Math.max(20, minutes), walk, 'base', goal) : easyRun(input, Math.max(20, Math.min(40, minutes)), walk, false);
     if (s.sport === 'swim') return swim(input, Math.max(25, minutes), 'technique', 1, goal);
     if (isLegs(s) && s.effort > 5) return legDay(s.minutes, { light: 'rest', peak: false, first: false });

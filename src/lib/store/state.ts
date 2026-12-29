@@ -3,6 +3,9 @@ import { dayKey, formCurve } from '../metrics/form';
 import { NOW, nowWorkout } from '../plan/now';
 import type { Activity, Plan, Session } from '../plan/types';
 import type { Ride, RideData } from '../ride/types';
+import { FADE } from '../fitness/curve';
+import type { Who } from '../route/pace';
+import { ROUTE, routeWorkout } from '../route/rides';
 import { todayKey } from '../today';
 import { LIBRARY } from '../workout/library';
 import type { Workout } from '../workout/types';
@@ -42,8 +45,13 @@ export const PLANNED = 'plan:';
 const CHATTER = / "(?:A touch stronger, still easy|Easy riding to finish|Fast legs, big breaths|Firm and steady|Hold the line|Hold your race position|Just under|Light on the pedals|Over the line|Relax your shoulders|Settle into a rhythm|Smooth circles)"/g;
 
 export function plannedWorkout(s: Session): Workout {
-  return { id: PLANNED + s.id, name: s.name, description: s.why, text: (s.text ?? '').replace(CHATTER, ''), builtin: true, ...(s.test ? { test: s.test } : {}), createdAt: 0, updatedAt: 0 };
+  return { id: PLANNED + s.id, name: s.name, description: s.why, text: (s.text ?? '').replace(CHATTER, ''), builtin: true, ...(s.course ? { course: s.course } : {}), ...(s.test ? { test: s.test } : {}), createdAt: 0, updatedAt: 0 };
 }
+
+/** Who rides, which decides how long a road takes. Set by fitness/rider.ts, which knows more than this. */
+let rider = (): Who => ({ ftp: profile.value.ftp, kg: profile.value.weight, position: profile.value.race?.position ?? 'road', fade: FADE.usual });
+export const whoRides = () => rider();
+export const setRider = (fn: typeof rider) => void (rider = fn);
 
 export function findWorkout(id: string): Workout | null {
   if (id.startsWith(PLANNED)) {
@@ -51,6 +59,7 @@ export function findWorkout(id: string): Workout | null {
     return s ? plannedWorkout(s) : null;
   }
   if (id.startsWith(NOW)) return nowWorkout(id);
+  if (id.startsWith(ROUTE)) return routeWorkout(id, whoRides());
   return myWorkouts.value.find((w) => w.id === id) ?? LIBRARY.find((w) => w.id === id) ?? null;
 }
 export const findRide = (id: string) => rides.value.find((r) => r.id === id) ?? null;

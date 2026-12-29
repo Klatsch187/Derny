@@ -63,6 +63,8 @@ function someone(roll: () => number): Case {
     ftpKnown: roll() < 0.5,
   };
   if (goal === 'longride') input.km = one([60, 100, 150, 200, 300]);
+  // Half of them know the road of their race.
+  if (goal === 'ironman' && roll() < 0.5) input.course = { route: 'thun', who: { ftp: one([110, 160, 215, 280, 340]), kg: one([52, 68, 78, 95]), position: one(['road', 'bars', 'tt']), fade: one([0.095, 0.13, 0.175]) } };
   if (roll() < 0.5) (input.run10k = one([2400, 3000, 3600, 4200])), (input.swim400 = one([360, 480, 600]));
   return { input, style: one(STYLES).id, today };
 }

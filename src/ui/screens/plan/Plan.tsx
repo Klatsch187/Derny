@@ -7,6 +7,7 @@ import { daysBetween } from '../../../lib/plan/build';
 import { calendarFile } from '../../../lib/plan/calendar';
 import { goalOf } from '../../../lib/plan/goals';
 import { behind, easeSession, easier, endPlan, extraLegs, findSession, quiet, restoreSession, resultOf, sessionsIn, sessionsOn, statusOf } from '../../../lib/plan/live';
+import { nextEvent, type Event } from '../../../lib/route/events';
 import { todayKey } from '../../../lib/today';
 import { seasonWeeks } from '../../../lib/plan/shape';
 import { hm } from '../../../lib/span';
@@ -22,7 +23,8 @@ import { useKeys, useSize } from '../../hooks';
 import { IconLeft, IconRight } from '../../icons';
 import { go, href } from '../../router';
 import { toast } from '../../toast';
-import { beginAdjust } from './draft';
+import { beginAdjust, pickEvent } from './draft';
+import { eventNumbers, EventRoad } from './EventRow';
 import { GoalStep } from './Setup';
 import { LogSheet } from './Sheets';
 
@@ -210,7 +212,38 @@ function Notices({ p, over, today }: { p: Plan; over: boolean; today: string }) 
       </div>
     );
   }
+  const event = !p.input.course && !p.elsewhere && !(p.quietUntil && today < p.quietUntil) ? nextEvent(p.input.goal, today) : undefined;
+  if (event) return <KnownRace p={p} event={event} />;
   return <TiredToday p={p} today={today} />;
+}
+
+/** The plan leads to a race of a kind of which Derny knows one with its road. Is it that one? */
+function KnownRace({ p, event }: { p: Plan; event: Event }) {
+  return (
+    <div class="notice notice-race">
+      <EventRoad event={event} />
+      <p>
+        <b>Is it {event.name}?</b>
+        <br />
+        {date(event.date)} {event.date.slice(0, 4)}, {eventNumbers(event)}
+      </p>
+      <div class="actions">
+        <button
+          class="btn btn-main btn-small"
+          onClick={() => {
+            beginAdjust();
+            pickEvent(event);
+            go('/plan/setup/plan');
+          }}
+        >
+          Train for its course
+        </button>
+        <button class="link small" onClick={() => void putPlan({ ...p, elsewhere: true, updatedAt: Date.now() })}>
+          No
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** When the body asks for rest, or after a leg day the plan didn't know of, the next hard session can become an easy one. */

@@ -5,7 +5,7 @@ import { tiredness } from '../fitness/tired';
 import { addDays, dayKey, weekStart } from '../metrics/form';
 import type { Ride } from '../ride/types';
 import { rightNow, todayKey } from '../today';
-import { activities, body, deleteActivity, findRide, form, newId, plan, PLANNED, plannedWorkout, prefs, profile, putActivity, putPlan, realRides, updateRide } from '../store/state';
+import { activities, body, deleteActivity, findRide, form, newId, plan, PLANNED, plannedWorkout, prefs, profile, putActivity, putPlan, realRides, updateRide, whoRides } from '../store/state';
 import { LIBRARY } from '../workout/library';
 import type { Workout } from '../workout/types';
 import { adapted, contentOf, judgeSession, reasonFor, rungOf, withContent, workDone, type Went } from './adapt';
@@ -194,7 +194,7 @@ export function cutTo(s: Session, minutes: number): Workout {
   const w = plannedWorkout(s);
   if (Math.abs(minutes - s.minutes) < 5) return w;
   const c = plan.value && fitted(s, minutes, plan.value);
-  return c?.text ? { ...w, name: c.name, description: c.why, text: c.text } : w;
+  return c?.text ? { ...w, name: c.name, description: c.why, text: c.text, course: c.course } : w;
 }
 
 /** Bedtime is around eleven, and the last hour before it should be calm. */
@@ -276,15 +276,13 @@ export const easeSession = (id: string) =>
   change(id, (s) => {
     const e = easier(s);
     if (!e) return s;
-    const { text: _, test: __, steps: ___, rung: ____, ...rest } = bare(s);
-    return { ...rest, ...e, full: contentOf(s) };
+    return { ...withContent(bare(s), e), full: contentOf(s) };
   });
 
 export const restoreSession = (id: string) =>
   change(id, (s) => {
     if (!s.full) return s;
-    const { text: _, test: __, steps: ___, rung: ____, ...rest } = bare(s);
-    return { ...rest, ...s.full };
+    return withContent(bare(s), s.full);
   });
 
 /** Writes down a training that didn't happen on the trainer. */
@@ -348,7 +346,7 @@ async function settle(rideId: string) {
   const r = findRide(rideId);
   const s = r?.workoutId?.startsWith(PLANNED) ? findSession(r.workoutId.slice(PLANNED.length)) : null;
   if (!r?.workoutText || !s?.text || r.workoutText === plannedWorkout(s).text || planned.value.get(s.id) !== r) return;
-  const c = described(r.name, r.workoutText, s.why);
+  const c = { ...described(r.name, r.workoutText, s.why), ...(r.course ? { course: r.course } : {}) };
   if (r.summary.seconds / 60 < c.minutes * ENOUGH) return;
   // The same intervals with more or less around them are still the same rung, and so are more of them.
   const [was, now] = [rungFrom(s.name), rungFrom(r.name)];
@@ -486,6 +484,7 @@ export function currentInput(p: Plan, today = todayKey()): PlanInput {
   const { progress: _, ...input } = p.input;
   return {
     ...input,
+    ...(input.course ? { course: { ...input.course, who: whoRides() } } : {}),
     ...(now ?? { hours: 0, longRide: 0, longRun: 0 }),
     // What was there before the plan still counts in its first weeks.
     ...(daysBetween(dayKey(new Date(p.createdAt)), today) < 21 ? { hours: Math.max(now?.hours ?? 0, p.input.hours), longRide: Math.max(now?.longRide ?? 0, p.input.longRide), longRun: Math.max(now?.longRun ?? 0, input.running === 'no' ? 0 : input.longRun) } : {}),

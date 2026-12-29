@@ -3,8 +3,12 @@ import { host } from '../host';
 import { kvDelete, kvGet, kvSet } from '../store/db';
 import { demo, heartRate, strap, trainer, trainerReady, usingDemo } from '../store/devices';
 import { takeIn } from '../plan/live';
-import { announceRide, newId, prefs, profile, putRide, realRides, savePrefs } from '../store/state';
+import { announceRide, newId, prefs, profile, putRide, realRides, savePrefs, whoRides } from '../store/state';
+import { speedOn, type Who } from '../route/pace';
+import { roadOf } from '../route/rides';
+import { slopeAt } from '../route/road';
 import { expand, parseProgram } from '../workout/parse';
+import { targetWatts } from '../workout/plan';
 import type { Range, Segment, Workout } from '../workout/types';
 import { aimFor, Pacer, TOO_SHORT, TYPICAL, usualCadence, type Pace } from './cadence';
 import { cues, spokenStep } from './cues';
@@ -67,6 +71,44 @@ export class RideSession {
     return s?.note && e.position.value - s.start < 20 ? s.note : null;
   });
 
+  /** The road under the wheels, if the workout follows one. */
+  readonly road: ReturnType<typeof roadOf>;
+  private readonly who: Who;
+  /** Where on it the rider is. Beside the road, during the warm-up or a rest, it is where they get on it next. */
+  readonly km = computed<number | null>(() => {
+    const e = this.engine;
+    if (!this.road) return null;
+    const i = e.index.value;
+    const leg = this.road.legs[i];
+    const seg = this.segments[i];
+    if (leg && seg) return leg[0] + (leg[1] - leg[0]) * Math.min(1, Math.max(0, e.position.value - seg.start) / seg.duration);
+    return this.road.legs.slice(i).find((l) => l)?.[0] ?? this.road.legs.findLast((l) => l)?.[1] ?? null;
+  });
+  /** Whether this step is on the road. */
+  readonly rolling = computed(() => !!this.road?.legs[this.engine.index.value]);
+  /** Metres per second on it. */
+  readonly speed = computed<number | null>(() => {
+    const e = this.engine;
+    const watts = e.phase.value === 'running' ? (this.power.value ?? e.target.value) : null;
+    return watts === null || !this.road || !this.rolling.value ? null : speedOn(watts, slopeAt(this.road.route, this.km.value!), this.who);
+  });
+  /** Seconds until the step and the workout are over, at the intensity of now. */
+  readonly stepLeft = computed(() => {
+    const e = this.engine;
+    const seg = e.segment.value;
+    return seg ? (seg.end - e.position.value) / e.rate.value : 0;
+  });
+  readonly left = computed(() => {
+    const e = this.engine;
+    const seg = e.segment.value;
+    return seg ? this.stepLeft.value + this.later.value : 0;
+  });
+  private readonly later = computed(() => {
+    const e = this.engine;
+    const share = e.erg.value ? e.bias.value / 100 : 1;
+    return this.segments.slice(e.index.value + 1).reduce((a, s) => a + s.duration / this.rateOn(s, (s.start + s.end) / 2, share), 0);
+  });
+
   /** True once any part of the ride came from the demo trainer; such rides don't count. */
   get simulated() {
     return this.demoUsed || usingDemo.value;
@@ -93,6 +135,8 @@ export class RideSession {
   ) {
     this.ftp = draft?.ftp ?? profile.value.ftp;
     this.segments = expand(parseProgram(workout.text));
+    this.road = roadOf(workout.course, this.segments.length);
+    this.who = { ...untracked(whoRides), ftp: this.ftp };
     const own = untracked(ownCadence);
     this.aims = aimsOf(workout, this.segments, this.ftp, own);
     this.after = aimFor(null, this.ftp, own, true);
@@ -103,6 +147,7 @@ export class RideSession {
       hasTrainer: () => trainerReady.peek(),
       autoPause: () => prefs.value.autoPause,
       letGo: () => !workout.test,
+      ...(this.road ? { rate: (seg: Segment, position: number, watts: number, planned: number) => this.rateOn(seg, position, watts / planned, planned) } : {}),
       setLoad: (c) => {
         const t = trainer.peek();
         if (c.kind === 'power') t.setPower(c.watts);
@@ -116,6 +161,15 @@ export class RideSession {
       this.seconds.value = draft.engine.streams.power.length;
     }
     this.wire();
+  }
+
+  /** How fast the rider gets along with a share of the planned watts. Uphill that decides nearly everything, downhill little. */
+  private rateOn(s: Segment, position: number, share: number, planned?: number): number {
+    const leg = this.road?.timed ? null : this.road?.legs[s.index];
+    if (!leg || share === 1) return 1;
+    const watts = planned ?? targetWatts(s.load, 0.5, this.ftp) ?? 0;
+    const slope = slopeAt(this.road!.route, leg[0] + ((leg[1] - leg[0]) * (position - s.start)) / s.duration);
+    return speedOn(watts * share, slope, this.who) / speedOn(watts, slope, this.who);
   }
 
   private wire() {
@@ -299,7 +353,7 @@ async function saveRide(workout: Workout, ftp: number, e: EngineSnapshot, rr: nu
   const segments = expand(parseProgram(workout.text));
   const { maxHr, weight } = profile.value;
   const { streams, lost } = trusted(e.streams, e.pauses);
-  const laps = summarizeLaps(e.laps, segments, streams, ftp, aimsOf(workout, segments, ftp));
+  const laps = summarizeLaps(e.laps, segments, streams, ftp, aimsOf(workout, segments, ftp), workout.course);
   const ride: Ride = {
     id: newId(),
     startedAt: e.startedAt,
@@ -307,6 +361,7 @@ async function saveRide(workout: Workout, ftp: number, e: EngineSnapshot, rr: nu
     workoutId: workout.id,
     workoutText: workout.text,
     ...(workout.test ? { test: workout.test } : {}),
+    ...(roadOf(workout.course, segments.length) ? { course: workout.course } : {}),
     ftp,
     maxHr,
     weight,

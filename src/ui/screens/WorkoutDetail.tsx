@@ -2,6 +2,7 @@ import { useMemo } from 'preact/hooks';
 import { powerZoneRange, POWER_ZONES } from '../../lib/metrics/zones';
 import { aimFor } from '../../lib/ride/cadence';
 import { ownCadence } from '../../lib/ride/session';
+import { chosenOf } from '../../lib/route/rides';
 import { deleteWorkout, findWorkout, profile, restoreWorkout, saveWorkout } from '../../lib/store/state';
 import { saveFile, slug } from '../../lib/files/save';
 import { describeStep, exportZwo } from '../../lib/workout/files';
@@ -18,8 +19,13 @@ import { useSize } from '../hooks';
 import { go, href } from '../router';
 import { toast } from '../toast';
 import { startWorkout } from './Home';
+import { RoutePage } from './RoutePage';
 
 export function WorkoutDetail({ id }: { id: string }) {
+  return chosenOf(id) ? <RoutePage id={id} /> : <Detail id={id} />;
+}
+
+function Detail({ id }: { id: string }) {
   const w = findWorkout(id);
   const { ftp } = profile.value;
   const [ref, { width }] = useSize<HTMLDivElement>();

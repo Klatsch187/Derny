@@ -5,6 +5,7 @@ import { firstMonday, judge, lastDay, option, recommend, USUAL, type Option, typ
 import { daysBetween } from '../../../lib/plan/build';
 import { GOALS, goalOf, isTriathlon, styleOf, STYLES, type Goal } from '../../../lib/plan/goals';
 import { adjustPlan, recentTraining, startPlan } from '../../../lib/plan/live';
+import { nextEvent } from '../../../lib/route/events';
 import { todayKey } from '../../../lib/today';
 import { goalShape, seasonWeeks, seasonZone } from '../../../lib/plan/shape';
 import { openDays } from '../../../lib/plan/strength';
@@ -26,7 +27,8 @@ import { go, href } from '../../router';
 import { toast } from '../../toast';
 import { finishSteps, stepBack, useStep } from '../../trail';
 import { bandPath, lapPath, makeTrack } from '../../track';
-import { beginPlan, chooseStyle, dropPlanDraft, edit, planDraft } from './draft';
+import { beginPlan, chooseStyle, dropPlanDraft, edit, pickEvent, planDraft } from './draft';
+import { EventRow } from './EventRow';
 import { Pick } from './Pick';
 import { StrengthPart } from './StrengthPart';
 
@@ -163,6 +165,7 @@ function DateStep({ input, goal }: StepProps) {
   const weeks = Math.round(daysBetween(today, input.date) / 7);
   const valid = input.date >= min && input.date <= max;
   const usual = USUAL[goal.id];
+  const event = nextEvent(goal.id, today);
   if (!goal.event) {
     return (
       <Frame step="date" title="How long?">
@@ -181,6 +184,7 @@ function DateStep({ input, goal }: StepProps) {
   }
   return (
     <Frame step="date" title="When is it?" ready={valid}>
+      {event && <EventRow event={event} on={input.course?.route === event.route} onPick={(on) => pickEvent(on ? event : null)} />}
       <div class="grid-fields">
         <label class="field">
           <span>Day</span>
@@ -412,7 +416,7 @@ function VerdictPart({ v, adjust }: { v: Verdict; adjust: boolean }) {
       {(v.later || v.instead) && (
         <div class="actions">
           {v.instead && !adjust && (
-            <button class="btn btn-small" onClick={() => edit({ goal: v.instead!, event: undefined })}>
+            <button class="btn btn-small" onClick={() => edit({ goal: v.instead!, event: undefined, course: undefined })}>
               {GOALS.find((g) => g.id === v.instead)!.name} instead
             </button>
           )}

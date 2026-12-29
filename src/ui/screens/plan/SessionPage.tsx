@@ -1,8 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { dayKey } from '../../../lib/metrics/form';
-import { POWER_ZONES } from '../../../lib/metrics/zones';
-import { spell } from '../../../lib/span';
+import { raceOn, racer } from '../../../lib/fitness/rider';
+import { POWER_ZONES, powerZone } from '../../../lib/metrics/zones';
+import { eventOn, roadOfEvent, type Event } from '../../../lib/route/events';
+import { paced } from '../../../lib/route/pace';
+import { routeOf } from '../../../lib/route/road';
+import { hm, spell } from '../../../lib/span';
 import { daysBetween } from '../../../lib/plan/build';
 import { goalOf } from '../../../lib/plan/goals';
 import { adjustmentOf, easeSession, easier, findSession, insteadOf, legsNote, linkRide, looseRides, restoreSession, resultOf, skipSession, statusOf, undoResult } from '../../../lib/plan/live';
@@ -13,12 +17,14 @@ import { plan, plannedWorkout, profile } from '../../../lib/store/state';
 import { tryParse } from '../../../lib/workout/parse';
 import { planStats } from '../../../lib/workout/plan';
 import { EFFORT } from '../../components/Effort';
-import { Facts } from '../../components/Facts';
+import { Climbs, RaceClimbs } from '../../components/Climbs';
+import { Facts, Fold } from '../../components/Facts';
 import { Name } from '../../components/Name';
 import { Profile } from '../../components/Profile';
+import { partsOf, RoadView } from '../../components/RoadView';
 import { Velodrome } from '../../components/Velodrome';
 import { ZoneBars } from '../../components/ZoneBars';
-import { date, day, hours } from '../../format';
+import { date, day, hours, one } from '../../format';
 import { useSize } from '../../hooks';
 import { IconCheck, IconSport } from '../../icons';
 import { go, href } from '../../router';
@@ -59,6 +65,10 @@ function Page({ s }: { s: Session }) {
   const zone = s.sport === 'strength' ? null : s.zone;
   const legs = legsNote(plan.value!, s);
   const moved = adjustmentOf(plan.value!, s);
+  const parts = useMemo(() => partsOf(s.course, segments, ftp), [s, segments, ftp]);
+  const road = parts.length ? routeOf(s.course!.route) : null;
+  const event = eventOn(plan.value!.input.course?.route);
+  const steps = program && <Steps lines={program.lines.flatMap((l) => (l.kind === 'seq' ? [l.items] : []))} segments={segments} ftp={ftp} ours />;
   /** Whether there is a good way to make up for it. */
   const late = useMemo(() => status === 'missed' && daysBetween(s.date, today) < 7 && insteadOf(s).length > 0, [s, status, today]);
 
@@ -159,21 +169,43 @@ function Page({ s }: { s: Session }) {
 
       {program && stats ? (
         <>
-          <section class="detail-wide">
-            <h2 class="sr">Profile</h2>
-            <Profile segments={segments} ftp={ftp} />
-          </section>
-          <section>
-            <h2>Steps</h2>
-            <Steps lines={program.lines.flatMap((l) => (l.kind === 'seq' ? [l.items] : []))} segments={segments} ftp={ftp} ours />
-          </section>
-          <section>
-            <h2>Zones</h2>
-            <ZoneBars seconds={stats.zoneSeconds} label={(z) => POWER_ZONES[z - 1]!.name} />
-          </section>
+          {road && (
+            <section class="detail-wide">
+              <h2 class={s.course!.timed ? undefined : 'sr'}>{s.course!.timed ? 'On your climbs' : 'Road'}</h2>
+              <RoadView route={road} parts={parts} />
+            </section>
+          )}
+          {(!road || s.course!.timed) && (
+            <section class="detail-wide">
+              <h2 class="sr">Profile</h2>
+              <Profile segments={segments} ftp={ftp} />
+            </section>
+          )}
+          {road && !s.course!.timed && <Climbs route={road} from={parts[0]!.from} to={parts.at(-1)!.to} parts={parts} />}
+          {road && !s.course!.timed ? (
+            <section>
+              <h2>Zones</h2>
+              <ZoneBars seconds={stats.zoneSeconds} label={(z) => POWER_ZONES[z - 1]!.name} />
+              <Fold title="Steps">{steps}</Fold>
+            </section>
+          ) : (
+            <>
+              <section>
+                <h2>Steps</h2>
+                {steps}
+              </section>
+              <section>
+                <h2>Zones</h2>
+                <ZoneBars seconds={stats.zoneSeconds} label={(z) => POWER_ZONES[z - 1]!.name} />
+              </section>
+            </>
+          )}
         </>
       ) : (
-        <Todo s={s} ftp={ftp} />
+        <>
+          <Todo s={s} ftp={ftp} />
+          {race && event && <RaceRoad event={event} />}
+        </>
       )}
 
       {sheet === 'log' && <LogSheet session={s} onClose={() => setSheet(null)} />}
@@ -228,6 +260,47 @@ function Done({ s, result, onChange }: { s: Session; result: NonNullable<ReturnT
         )}
       </div>
     </div>
+  );
+}
+
+/** The bike course of the race with the watts and times that make sense for the rider of today. */
+function RaceRoad({ event }: { event: Event }) {
+  const route = roadOfEvent(event);
+  const r = racer.value;
+  // In the middle of what the plan has for the day.
+  const percent = goalOf(plan.value!.input).race.percent - 2;
+  const { parts, seconds } = useMemo(() => {
+    // Corners and wind take their share, spread over the whole way.
+    const k = 1 + raceOn(event).lost;
+    let start = 0;
+    const list = paced(route, 0, route.km * event.laps, percent, r).map((p) => {
+      const part = { from: p.from, to: p.to, zone: powerZone(p.percent, 100), watts: Math.round((p.percent / 100) * r.ftp), start, seconds: p.seconds * k };
+      start += part.seconds;
+      return part;
+    });
+    return { parts: list, seconds: start };
+  }, [event, r, percent]);
+  return (
+    <>
+      <section>
+        <h2>Bike</h2>
+        <Facts
+          list={[
+            [Math.round((percent / 100) * r.ftp), 'W normalized'],
+            [hm(seconds / 60), 'h'],
+            [one(((route.km * event.laps) / seconds) * 3600), 'km/h'],
+          ]}
+        />
+        <div class="race-climbs">
+          <RaceClimbs route={route} laps={event.laps} parts={parts} />
+        </div>
+        <p class="small soft">With your FTP of today, {r.ftp} W, without wind and heat</p>
+      </section>
+      <section class="detail-wide">
+        <h2 class="sr">Course</h2>
+        <RoadView route={route} parts={parts.filter((p) => p.from < route.km - 0.1)} />
+      </section>
+    </>
   );
 }
 

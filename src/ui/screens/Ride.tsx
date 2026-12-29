@@ -5,6 +5,7 @@ import { host } from '../../lib/host';
 import { heartZone, powerZone } from '../../lib/metrics/zones';
 import { BIAS, GRADE } from '../../lib/ride/engine';
 import { closeSession, type RideSession } from '../../lib/ride/session';
+import { slopeName } from '../../lib/route/rides';
 import { demo, heartRate, strap, trainer, trainerReady } from '../../lib/store/devices';
 import { prefs, profile } from '../../lib/store/state';
 import { planStats, segmentName, segmentZone, targetWatts } from '../../lib/workout/plan';
@@ -12,6 +13,7 @@ import type { Range, Segment } from '../../lib/workout/types';
 import type { Pace } from '../../lib/ride/cadence';
 import { Devices, startDemo } from '../components/Devices';
 import { Name } from '../components/Name';
+import { RideRoad } from '../components/RideRoad';
 import { Sheet } from '../components/Sheet';
 import { paint, Velodrome, type Tone } from '../components/Velodrome';
 import { clock, hours } from '../format';
@@ -126,7 +128,7 @@ export function RideScreen({ session: s }: { session: RideSession }) {
           {phase !== 'ready' && <h1 class={active ? 'sr' : undefined}>{s.workout.name}</h1>}
           {active && (
             <p>
-              <b class="num tnum">{clock(e.complete.value ? e.ridden.value : total - e.position.value)}</b> {e.complete.value ? 'ridden' : 'left'}
+              <b class="num tnum">{clock(e.complete.value ? e.ridden.value : s.left.value)}</b> {e.complete.value ? 'ridden' : 'left'}
             </p>
           )}
         </div>
@@ -145,6 +147,7 @@ export function RideScreen({ session: s }: { session: RideSession }) {
         )}
       </header>
 
+      {s.road && phase !== 'ready' && <RideRoad s={s} />}
       <div class="ride-track" ref={size}>
         <Velodrome
           segments={s.segments}
@@ -209,7 +212,7 @@ export function RideScreen({ session: s }: { session: RideSession }) {
       {ending.value && (
         <Sheet title="End ride?" onClose={() => (ending.value = false)}>
           <p class="soft tnum">
-            {clock(e.ridden.value)} ridden{!e.complete.value && `, ${clock(total - e.position.value)} left`}
+            {clock(e.ridden.value)} ridden{!e.complete.value && `, ${clock(s.left.value)} left`}
           </p>
           <button class="btn btn-main" onClick={() => void finish()}>
             End and save
@@ -287,7 +290,8 @@ function Now({ s }: { s: RideSession }) {
   const seg = e.segment.value;
   const target = e.target.value;
   const next = s.segments[(seg?.index ?? 0) + 1];
-  const left = seg ? seg.end - e.position.value : e.ridden.value;
+  const left = seg ? s.stepLeft.value : e.ridden.value;
+  const leg = seg && s.road?.legs[seg.index];
   const hr = heartRate.value;
   const aim = s.aim.value;
   return (
@@ -297,7 +301,7 @@ function Now({ s }: { s: RideSession }) {
           <b>{s.message.value}</b>
         ) : (
           <>
-            <b>{seg ? segmentName(seg, s.segments, s.ftp) : 'Workout done'}</b>
+            <b>{leg ? slopeName(s.road!.route, leg) : seg ? segmentName(seg, s.segments, s.ftp) : 'Workout done'}</b>
             {seg?.reps && (
               <span>
                 {seg.rep}/{seg.reps}
@@ -487,7 +491,7 @@ function Mini({ s }: { s: RideSession }) {
   const aim = s.aim.value;
   return (
     <div class="pip" style={{ background: paint(zone, tone), color: tone === 'dark' || (!tone && !zone) ? 'var(--chalk)' : 'var(--ink)' }}>
-      <p class="pip-time num tnum">{seg ? clock(Math.ceil(seg.end - e.position.value)) : clock(e.ridden.value)}</p>
+      <p class="pip-time num tnum">{seg ? clock(Math.ceil(s.stepLeft.value)) : clock(e.ridden.value)}</p>
       {aim ? (
         <p class="pip-lead num tnum">
           {s.cadence.value ?? '–'}
