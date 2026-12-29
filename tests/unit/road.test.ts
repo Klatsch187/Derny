@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { effortOn, RACES, rideOf, speedAt } from '../../src/lib/fitness/race';
 import { hardRide, longRide } from '../../src/lib/plan/bike';
+import { judgeSession, workDone } from '../../src/lib/plan/adapt';
 import { goalOf } from '../../src/lib/plan/goals';
 import type { PlanInput } from '../../src/lib/plan/types';
 import { RideEngine } from '../../src/lib/ride/engine';
@@ -412,5 +413,27 @@ describe('a plan for a race with a known road', () => {
     expect(race.minutes).toBeLessThanOrEqual(75);
     expect(race.course!.timed).toBeUndefined();
     expect(race.name).toMatch(/^Ironman Thun, /);
+  });
+
+  it('notices when the watts were turned down, although the road was ridden to its end', () => {
+    const planned = hardRide({ family: 'race', level: 2, most: 90, goal });
+    const list = steps(planned.text!);
+    /** Laps as the ride writes them down: with fewer watts a part of the road takes longer. */
+    const ridden = (share: number, until = Infinity) =>
+      planned.course!.legs.flatMap((leg, i) => {
+        const seg = list[i]!;
+        if (!leg || seg.start >= until) return [];
+        const watts = Math.round((share * (seg.load as { from: number }).from * me.ftp) / 100);
+        return [{ name: '', zone: (seg.load as { from: number }).from >= 76 ? 3 : 2, start: 0, end: Math.round(seg.duration / share), target: watts, power: watts, cadence: 85, heart: null, road: leg }];
+      });
+    const judged = (share: number, until?: number) => {
+      const ride = { ftp: me.ftp, laps: ridden(share, until), course: planned.course! };
+      return judgeSession(planned.effort, { ...workDone(ride, planned.text!), gaveWay: 0, ftp: 0, effort: planned.effort }).outcome;
+    };
+    expect(judged(1)).toBe('right');
+    expect(judged(0.93)).toBe('hard');
+    expect(judged(0.8)).toBe('failed');
+    // Ended early with all the watts, and no harder than planned: something came up.
+    expect(judged(1, list.at(-1)!.end * 0.55)).toBe('short');
   });
 });

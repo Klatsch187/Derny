@@ -1,6 +1,7 @@
 import type { Ride } from '../ride/types';
 import { expand, parseProgram } from '../workout/parse';
 import { segmentZone, targetWatts } from '../workout/plan';
+import type { Course, Segment } from '../workout/types';
 import { hardRide, type Family } from './bike';
 import { goalOf } from './goals';
 import { hardRun } from './land';
@@ -59,9 +60,35 @@ export function judgeSession(planned: number, r: Report): Went {
   return { outcome: 'right', shift: 0 };
 }
 
+/**
+ * The same on a road. There a part takes longer with fewer watts, so that the work comes out the same however hard it
+ * was ridden. What counts is how much of the road was ridden, and with which share of the watts.
+ */
+function roadDone(ride: Pick<Ride, 'ftp' | 'laps'>, course: Course, steps: Segment[]): Required<Pick<Report, 'share' | 'held'>> {
+  let all = 0;
+  let sofar = 0;
+  let done = 0;
+  steps.forEach((g, i) => {
+    const leg = course.legs[i];
+    if (!leg || segmentZone(g, ride.ftp) < 3) return;
+    const watts = targetWatts(g.load, 0.5, ride.ftp) ?? 0;
+    const work = watts * g.duration;
+    all += work;
+    for (const l of ride.laps) {
+      if (!l.road || l.road[0] < leg[0] - 0.002 || l.road[1] > leg[1] + 0.002) continue;
+      const part = (work * (l.road[1] - l.road[0])) / (leg[1] - leg[0]);
+      sofar += part;
+      done += part * Math.min(1.05, (l.power ?? 0) / Math.max(1, watts));
+    }
+  });
+  return { share: all ? done / all : 1, held: sofar ? done / sofar : 1 };
+}
+
 /** How much of the work in the hard parts was done. Going over the target doesn't make up for what is missing. */
-export function workDone(ride: Pick<Ride, 'ftp' | 'laps'>, text: string): Required<Pick<Report, 'share' | 'held'>> {
-  const hard = expand(parseProgram(text)).filter((g) => segmentZone(g, ride.ftp) >= 3);
+export function workDone(ride: Pick<Ride, 'ftp' | 'laps' | 'course'>, text: string): Required<Pick<Report, 'share' | 'held'>> {
+  const steps = expand(parseProgram(text));
+  if (ride.course && !ride.course.timed && ride.course.legs.length === steps.length) return roadDone(ride, ride.course, steps);
+  const hard = steps.filter((g) => segmentZone(g, ride.ftp) >= 3);
   /** The work that the plan has for the first seconds of the hard parts. */
   const asked = (seconds: number) =>
     hard.reduce((a, g) => {

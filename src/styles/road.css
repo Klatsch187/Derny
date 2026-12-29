@@ -249,3 +249,8 @@
   max-width: 420px;
   margin-bottom: 8px;
 }
+.detail > section > .facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 30px;
+}
