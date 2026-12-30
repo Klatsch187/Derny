@@ -70,7 +70,12 @@ let device;
 async function open(app = APP) {
   shell(`am start -W -n ${app}/${APP}.MainActivity`);
   device ??= (await _android.devices())[0];
-  const page = await (await device.webView({ pkg: app })).page();
+  // Shortly after a restart, Playwright can still hand out the page of the process that is gone.
+  const page = await until('the page of the app', async () => {
+    const page = await (await device.webView({ pkg: app })).page();
+    await page.evaluate(() => true);
+    return page;
+  });
   page.setDefaultTimeout(20_000);
   page.on('console', (m) => m.type() === 'error' && console.log('  [page]', m.text()));
   page.on('pageerror', (e) => console.log('  [page error]', e.message));
