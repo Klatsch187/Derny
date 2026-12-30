@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { connect, endAndSave, expect, MAPS, seconds, targets, test } from './helpers';
+import { connect, expect, seconds, targets, test } from './helpers';
 
 const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, ...(typeof name === 'string' ? { exact: true } : {}) }).first().click();
 
@@ -18,9 +18,8 @@ test('rides a lap of the race, slower with less intensity, and keeps the road', 
   await expect(page.getByRole('heading', { level: 1, name: 'Ironman Thun' })).toBeVisible();
   await expect(page.locator('.climbs tbody tr')).toHaveCount(4);
   await expect(page.locator('.climbs')).toContainText('Riggisberg8.12282.8');
-  await expect(page.getByRole('img', { name: 'Map of Ironman Thun' })).toBeVisible();
   // Pointing at the heights says where that is.
-  const heights = page.locator('.heights svg');
+  const heights = page.getByRole('img', { name: 'Heights from km 0 to km 90' });
   const box = (await heights.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + 60);
   await expect(page.locator('.road figcaption')).toHaveText(/^Km 44\.8 6\d\d m, up \d%, \d+ W, at 1:\d\d:\d\d$/);
@@ -80,21 +79,36 @@ test('rides a lap of the race, slower with less intensity, and keeps the road', 
   await expect(page.getByRole('heading', { level: 1, name: 'Ironman Thun, 1 lap' })).toBeVisible();
 });
 
-test('shows a road without a connection to the maps', async ({ app: page }) => {
-  await page.unroute(MAPS);
-  await page.route(MAPS, (r) => r.abort());
+test('greys out the road behind the rider, and asks nobody on the Internet for it', async ({ app: page, baseURL }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => !/^(data|blob):/.test(r.url()) && !r.url().startsWith(baseURL!) && asked.push(r.url()));
   await page.goto('/#/workouts/route:albis:hard');
-  await seconds(page, 3);
-  await expect(page.locator('.map-name', { hasText: 'Unteralbis' })).toBeVisible();
   await press(page, 'Ride this');
   await connect(page, 'KICKR');
   await press(page, 'Start');
   await page.evaluate(() => window.fake.pedal(80));
   await seconds(page, 5);
-  await expect(page.getByRole('region', { name: 'Road' }).locator('.map-name', { hasText: 'Langnau' })).toBeVisible();
-  await page.evaluate(() => window.fake.stop());
-  await seconds(page, 10);
-  await expect(page.getByText('Pedal to continue')).toBeVisible();
+  const road = page.getByRole('region', { name: 'Road' });
+  await expect(road).toContainText('Langnau4.7 km left');
+  await expect(road.locator('.heights-name')).toHaveText('Albispass');
+  const at = () => road.locator('.heights-dot').evaluate((dot) => Number(dot.getAttribute('cx')));
+  // The road goes from edge to edge, but nobody is cut in half at its start.
+  expect(await road.locator('svg').evaluate((svg) => svg.clientWidth)).toBe(page.viewportSize()!.width);
+  const start = await at();
+  expect(start).toBeGreaterThan(10);
+  expect(start).toBeLessThan(40);
+  await expect(road.locator('.heights-done')).toHaveCount(0);
+  await press(page, 'Skip to the next step');
+  await seconds(page, 600);
+  await expect(road).toContainText(/% up\d+ km\/h[23]\.\d km left/);
+  const grey = await road.locator('.heights-done').evaluate((path: SVGPathElement) => {
+    const { x, width } = path.getBBox();
+    return [x, x + width];
+  });
+  expect(await at()).toBeGreaterThan(start + 80);
+  expect(grey[0]).toBeCloseTo(start, 0);
+  expect(grey[1]).toBeCloseTo(await at(), 0);
+  expect(asked).toEqual([]);
 });
 
 test('plans for the race on its own course', async ({ app: page }) => {
@@ -115,7 +129,7 @@ test('plans for the race on its own course', async ({ app: page }) => {
   await page.getByRole('button', { name: 'Week after' }).click();
   await page.getByRole('button', { name: 'Week after' }).click();
   await page.locator('.plan-row', { hasText: 'Ironman Thun, km' }).first().click();
-  await expect(page.getByRole('img', { name: 'Map of Ironman Thun' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Heights from km/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Climbs' })).toBeVisible();
   await page.goto('/#/plan');
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Week after' }).click();

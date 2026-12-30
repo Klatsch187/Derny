@@ -1,11 +1,9 @@
 import { useMemo, useState } from 'preact/hooks';
-import { mapOf } from '../../lib/route/map';
 import { roadOf } from '../../lib/route/rides';
 import { heightAt, slopeAt, type Route } from '../../lib/route/road';
 import { segmentZone, targetWatts } from '../../lib/workout/plan';
 import type { Course, Segment } from '../../lib/workout/types';
 import { clock } from '../format';
-import { RoadMap } from './RoadMap';
 import { RoadProfile } from './RoadProfile';
 
 /** A part of a road with the watts it is ridden with. */
@@ -29,7 +27,10 @@ export function partsOf(course: Course | undefined, segments: Segment[], ftp: nu
   });
 }
 
-/** Where a workout goes: on the map and in heights. Pointing at one shows the place on both. */
+/** Who measured the heights of a road. */
+const source = (r: Route) => (r.id === 'huez' ? 'IGN' : 'swisstopo');
+
+/** The heights of the road that a workout follows. Pointing at them says what is there. */
 export function RoadView({ route, parts }: { route: Route; parts: RoadPart[] }) {
   const [km, setKm] = useState<number | null>(null);
   const [from, to] = useMemo(() => {
@@ -42,11 +43,10 @@ export function RoadView({ route, parts }: { route: Route; parts: RoadPart[] }) 
   const slope = km === null ? 0 : Math.round(slopeAt(route, km) * 100);
   return (
     <figure class="road">
-      <RoadMap route={route} parts={parts} at={km} />
-      <RoadProfile route={route} from={from} to={to} parts={parts} height={148} at={km} onPoint={setKm} />
+      <RoadProfile route={route} from={from} to={to} parts={parts} at={km} onPoint={setKm} />
       <figcaption class="small soft">
         {km === null ? (
-          `Map © ${mapOf(route)}, OpenStreetMap`
+          `© ${source(route)}, OpenStreetMap`
         ) : (
           <>
             <b class="ink-chalk">Km {km.toFixed(1)}</b> {Math.round(heightAt(route, km))} m, {slope > 0 ? `up ${slope}%` : slope < 0 ? `down ${-slope}%` : 'flat'}

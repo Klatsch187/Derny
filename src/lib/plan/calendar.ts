@@ -40,7 +40,7 @@ export function calendarFile(p: Plan, from: string, now = new Date()): string {
       `DTSTART;VALUE=DATE:${plain(s.date)}`,
       `DTEND;VALUE=DATE:${plain(addDays(s.date, 1))}`,
       `SUMMARY:${esc(title(s))}`,
-      // Rides on a road have dozens of steps, and none of them means much without the map.
+      // Rides on a road have dozens of steps, and none of them means much without the road.
       `DESCRIPTION:${esc([s.why, ...(s.steps ?? (s.course && !s.course.timed ? [] : (s.text ?? '').split('\n')))].filter(Boolean).join('\n'))}`,
       'TRANSP:TRANSPARENT',
       'END:VEVENT',

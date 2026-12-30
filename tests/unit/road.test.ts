@@ -7,10 +7,9 @@ import type { PlanInput } from '../../src/lib/plan/types';
 import { RideEngine } from '../../src/lib/ride/engine';
 import { speedsOf, summarizeLaps } from '../../src/lib/ride/summary';
 import { EVENTS, nextEvent, roadOfEvent } from '../../src/lib/route/events';
-import { fit, tilesFor, tileUrl, worldAt, worldOf } from '../../src/lib/route/map';
 import { paced, percentFor, reach, roadSeconds, secondsTo, slopesOf, speedOn, type Level, type Who } from '../../src/lib/route/pace';
 import { choices, chosenOf, nameOf, onClimbs, roadOf, roadRide, roads, routeId, routeWorkout, slopeName, stretchRide } from '../../src/lib/route/rides';
-import { climbing, climbingOf, climbsIn, decode, heightAt, placeAt, placesIn, pointAt, routeOf, ROUTES, slopeAt, slopeOf, stretch } from '../../src/lib/route/road';
+import { climbing, climbingOf, climbsIn, decode, heightAt, placeAt, routeOf, ROUTES, slopeAt, slopeOf } from '../../src/lib/route/road';
 import { expand, parseProgram } from '../../src/lib/workout/parse';
 import { planStats } from '../../src/lib/workout/plan';
 
@@ -49,10 +48,12 @@ describe('roads', () => {
     }
   });
 
-  it('have no holes, no walls and no impossible corners', () => {
+  it('have no holes and no walls', () => {
     for (const r of ROUTES) {
-      expect(r.at.at(-1)).toBeCloseTo(r.km, 6);
-      for (let i = 1; i < r.at.length; i++) expect(r.at[i]! - r.at[i - 1]!, r.id).toBeLessThan(2.5);
+      // A height every 100 m.
+      expect(Math.abs((r.km * 1000) / (r.heights.length - 1) - 100), r.id).toBeLessThan(3);
+      // A lap ends as high as it began, a pass doesn't.
+      expect(Math.abs(r.heights.at(-1)! - r.heights[0]!) < 10, r.id).toBe(r.loop);
       const steepest = Math.max(...Array.from({ length: 400 }, (_, i) => Math.abs(slopeAt(r, (r.km * i) / 400, 0.2))));
       // The ramp behind Schwarzwaldalp has 16%.
       expect(steepest, r.id).toBeLessThan(0.162);
@@ -70,15 +71,9 @@ describe('roads', () => {
     expect(thun.loop).toBe(true);
     expect(huez.loop).toBe(false);
     expect(heightAt(thun, thun.km + 5)).toBeCloseTo(heightAt(thun, 5), 6);
-    expect(pointAt(thun, thun.km + 5)).toEqual(pointAt(thun, 5).map((x) => expect.closeTo(x, 9)));
     expect(heightAt(huez, 99)).toBe(huez.heights.at(-1));
     expect(climbsIn(thun, 0, 2 * thun.km).map((c) => c.name)).toEqual(['Zwieselberg', 'Riggisberg', 'Plötsch', 'Blumenstein', 'Zwieselberg', 'Riggisberg', 'Plötsch', 'Blumenstein']);
-    expect(placesIn(thun, 85, 100).map(([, name]) => name)).toEqual(['Thun', 'Zwieselberg', 'Amsoldingen']);
     expect(placeAt(thun, thun.km + 48)).toBe('Riggisberg');
-    const line = stretch(thun, 80, 100);
-    const km = line.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - line[i]![0], (p[1] - line[i]![1]) * Math.cos((46.7 * Math.PI) / 180)) * 111.195, 0);
-    expect(km).toBeGreaterThan(19.4);
-    expect(km).toBeLessThan(20.3);
   });
 
   it('count climbing without the noise', () => {
@@ -88,37 +83,6 @@ describe('roads', () => {
     for (const r of ROUTES) if (r.loop) for (const n of [1, 2, 3]) expect(heightAt(r, Math.round(r.km * n * 1000) / 1000), r.id).toBeGreaterThan(r.heights[0]! - 3);
     expect(climbingOf(thun, { from: 0, to: thun.km * 2 })).toBeCloseTo(2 * climbingOf(thun, { from: 0, to: thun.km }), -2);
     expect(slopeOf(huez, 0.6, 1.6)).toBeCloseTo(0.107, 2);
-  });
-});
-
-describe('the map', () => {
-  it('puts places where they are', () => {
-    // Zoom 0 is a square of 256 px; at 45° east it is five eighths of the way.
-    expect(worldOf([0, 45])).toEqual([0.625, 0.5]);
-    const [x, y] = worldOf([46.7455, 7.6397]);
-    expect([Math.floor(x * 2 ** 10), Math.floor(y * 2 ** 10)]).toEqual([533, 361]);
-    // At this size a pixel is 12 m on the ground.
-    const world = worldAt(46.7, 12);
-    expect(((worldOf([46.7, 7.61])[0] - worldOf([46.7, 7.6])[0]) * world * 12) / (0.01 * 111_319 * Math.cos((46.7 * Math.PI) / 180))).toBeCloseTo(1, 2);
-  });
-
-  it('fills the box and asks for few pictures', () => {
-    for (const r of ROUTES) {
-      const points = stretch(r, 0, r.km).map(worldOf);
-      for (const [w, h] of [[374, 226], [680, 380], [116, 116], [24, 210]] as const) {
-        const { world, middle } = fit(points, w, h, 26);
-        const at = points.map(([x, y]) => [(x - middle[0]) * world + w / 2, (y - middle[1]) * world + h / 2]);
-        expect(Math.min(...at.map((p) => p[0]!)), r.id).toBeGreaterThanOrEqual(0);
-        expect(Math.max(...at.map((p) => p[1]!)), r.id).toBeLessThanOrEqual(h);
-        for (const sharp of [1, 1.25]) {
-          const { size, tiles } = tilesFor(world, middle, w, h, sharp);
-          expect(tiles.length, `${r.id} ${w}x${h}`).toBeLessThanOrEqual(32);
-          expect(size).toBeLessThanOrEqual(256.01);
-        }
-      }
-    }
-    expect(tileUrl(thun, { z: 10, x: 533, y: 361 })).toContain('/3857/10/533/361.jpeg');
-    expect(tileUrl(huez, { z: 13, x: 4240, y: 2941 })).toContain('TILEMATRIX=13&TILEROW=2941&TILECOL=4240');
   });
 });
 

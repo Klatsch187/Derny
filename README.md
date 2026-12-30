@@ -16,7 +16,7 @@ A derny is the little motorbike that paces riders around a velodrome. Here the w
 
 - **Rides:** ERG control, cadence range, automatic pause, reconnects, picks up a ride after a crash
 - **Best now:** say how many minutes you have, and the ride page shows the workout that fits the moment
-- **[Routes](#routes):** the bike course of Ironman Switzerland Thun and 12 other roads, with map, heights and watts for every slope
+- **[Routes](#routes):** the bike course of Ironman Switzerland Thun and 12 other roads, with their heights and watts for every slope
 - **Workouts:** 13 included, or your own in a few lines of text; imports `.zwo`, `.erg`, `.mrc`, exports `.zwo`
 - **[Plans](#training-plans):** sprint triathlon to Ironman, long ride, higher FTP or fitness, around your strength training
 - **[Fitness](#your-fitness):** FTP, zones and plan follow your heart rate, your effort and your best efforts
@@ -191,7 +191,7 @@ Triathlons, a time trial, Alpe d'Huez or your own distance: your time today, on 
 | Grimselpass from Innertkirchen | 26.8 | 1540 |
 | Lake Zürich | 66.0 | 170 |
 
-Choose easy, steady or hard: the longer the road, the fewer watts. Uphill it asks for up to a sixth more than on the flat, downhill for less than half. During the ride a map follows you, with the heights ahead, the slope and your speed. Every step ends where its part of the road does, so with less intensity it takes longer.
+Choose easy, steady or hard: the longer the road, the fewer watts. Uphill it asks for up to a sixth more than on the flat, downhill for less than half. During the ride you see the heights ahead in the colours of the zones, the slope and your speed. What you have ridden is greyed out. Every step ends where its part of the road does, so with less intensity it takes longer.
 
 The trainer holds the watts of the slope, not the slope itself. With ERG off you set the resistance, and your watts move you along.
 
@@ -220,7 +220,7 @@ On your device. Your rides only leave it with one of these, both in the settings
 
 Uninstalling the app or clearing the site data deletes your rides. The app, the website and `localhost` each keep their own.
 
-Once a day the app asks GitHub for a new version. When you look at a route, the pictures of its map come from swisstopo (Alpe d'Huez: IGN), who see your IP address and which part of the map it is. Without a connection you see the road without the map.
+Once a day the app asks GitHub for a new version.
 
 ## How the numbers are made
 
@@ -263,7 +263,7 @@ npm run build      # into dist/
 | `src/lib/workout` | workout language, editing, import and export |
 | `src/lib/metrics` | power, heart rate, zones, form |
 | `src/lib/fitness` | the learning FTP, tiredness, race predictions |
-| `src/lib/route` | roads, their maps and heights, how to pace them |
+| `src/lib/route` | roads, their heights, how to pace them |
 | `src/lib/plan` | goals, how the weeks grow, sessions, strength training, advice, changes on the way |
 | `src/lib/store`, `src/lib/sync` | local database, GitHub log |
 | `src/lib/strava` | the connection to Strava, switched off for now ([backlog](BACKLOG.md)) |
@@ -293,6 +293,6 @@ npm version minor && git push --follow-tags
 
 Android only accepts updates signed with the same key. The workflow made that key once and keeps it in a draft release named `signing-key`, which only people with write access to this repository can see. Don't delete it.
 
-## Maps and roads
+## Where the roads come from
 
-The lines of the roads are made from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, and available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Heights and maps: © [swisstopo](https://www.swisstopo.admin.ch/), for Alpe d'Huez © [IGN](https://www.ign.fr/). The course in Thun follows the organiser's [map for residents](https://bit.ly/radstrecke) as of 14 December 2026. Derny has nothing to do with Ironman or its organiser.
+Their way follows [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, and the data in [`src/lib/route/data.ts`](src/lib/route/data.ts) is available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Heights: © [swisstopo](https://www.swisstopo.admin.ch/), for Alpe d'Huez © [IGN](https://www.ign.fr/). The course in Thun follows the organiser's [map for residents](https://bit.ly/radstrecke) as of 14 December 2026. Derny has nothing to do with Ironman or its organiser.
