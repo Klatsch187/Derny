@@ -65,7 +65,7 @@ export function PlanAbout() {
           <Src to="https://doi.org/10.1055/s-2006-924209">7 cyclists</Src> were 2.3% faster with 5% more uphill and 5% less downhill, at the same average power and heart rate.
         </li>
         <li>
-          Much more doesn’t pay: the winner of a hilly Ironman stayed <Src to="https://doi.org/10.1519/JSC.0000000000002807">within 7%</Src> of his average.
+          Derny stays close to that: the winner of one hilly Ironman stayed <Src to="https://doi.org/10.1519/JSC.0000000000002807">within 7%</Src> of his average.
         </li>
         <li>Time: from your FTP, your weight and your bike, without wind.</li>
         <li>Steps end where their part of the road does. Less intensity takes longer.</li>
