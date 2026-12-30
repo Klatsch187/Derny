@@ -438,7 +438,8 @@ await step('shares a COROS watch with the app it belongs to', async () => {
   assert.deepEqual(await watch(), { connected: 1, wanted: false });
   await kickr('watch?bpm=101');
   shell(`am start -W -n ${APP}/.MainActivity`);
-  await row(COROS).getByText('101 bpm').waitFor(); // comes back by itself
+  // Comes back by itself. Now and then Android loses the request, which takes 15 s to notice, and the second one gets through.
+  await row(COROS).getByText('101 bpm').waitFor({ timeout: 40_000 });
 
   // The other app is closed for good. Derny doesn't mind, and finds the watch without it too.
   shell(`am force-stop ${TWIN}`);

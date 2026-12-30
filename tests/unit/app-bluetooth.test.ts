@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** Android as the plugin presents it: devices advertise, connecting takes time, one operation per device at a time. */
 const phone = vi.hoisted(() => {
@@ -23,6 +23,9 @@ const phone = vi.hoisted(() => {
     notify: new Map<string, (v: DataView) => void>(),
     busy: new Set<string>(),
     slowConnect: 20,
+    /** So many requests to connect get no answer. Now and then Android does that. */
+    lose: 0,
+    tries: 0,
   };
   const DEVICES: Record<string, { name: string; services: number[]; chars: Record<number, number[]> }> = {
     K1: { name: 'KICKR CORE 2 A1B2', services: [0x1818, 0x1826], chars: { 0x1826: [0x2ad2, 0x2ad9, 0x2ad8], 0x1818: [0x2a63] } },
@@ -67,7 +70,9 @@ const phone = vi.hoisted(() => {
       state.listener = null;
     },
     async connect(id: string, lost: () => void) {
+      state.tries++;
       await wait(state.slowConnect);
+      if (state.lose-- > 0) throw new Error('Connection timeout.');
       if (!state.awake.has(id) && !state.elsewhere.has(id)) throw new Error('Connection timeout.');
       state.linked.add(id);
       state.lost.set(id, lost);
@@ -114,17 +119,34 @@ const memory = () => {
   return { get: async () => id, set: (x: string) => void (id = x) };
 };
 
+/** Links that a test has made. Left alone, they would try to get their device back in the middle of the next one. */
+const made: { disconnect(): void }[] = [];
+const keep = <T extends { disconnect(): void }>(link: T) => (made.push(link), link);
+
+/** Picks a device once, so that Derny can find it by itself from then on. */
+async function pickOnce(link: { choose(): Promise<boolean>; disconnect(): void }, id: string) {
+  const done = link.choose();
+  await until(() => chooser.value?.found.value.some((f) => f.id === id));
+  chooser.value!.pick(id);
+  await done;
+  link.disconnect();
+  await new Promise((r) => setTimeout(r, 30));
+  phone.state.tries = 0;
+}
+
 describe('Bluetooth in the Android app', () => {
   const s = phone.state;
   beforeEach(() => {
     startBluetooth();
     host.app = true;
     store.clear();
-    Object.assign(s, { allowed: true, on: true, turnsOn: true, awake: new Set(['K1', 'S1', 'X1']), linked: new Set(), elsewhere: new Set(), log: [], scans: 0, asked: 0, askedForOn: 0, slowConnect: 20 });
+    Object.assign(s, { allowed: true, on: true, turnsOn: true, awake: new Set(['K1', 'S1', 'X1']), linked: new Set(), elsewhere: new Set(), log: [], scans: 0, asked: 0, askedForOn: 0, slowConnect: 20, lose: 0, tries: 0 });
   });
 
+  afterEach(() => made.splice(0).forEach((link) => link.disconnect()));
+
   it('lists fitting devices only, connects and controls', async () => {
-    const t = new BleTrainer(memory());
+    const t = keep(new BleTrainer(memory()));
     const done = t.choose();
     await until(() => chooser.value?.found.value.length);
     await new Promise((r) => setTimeout(r, 40));
@@ -140,7 +162,7 @@ describe('Bluetooth in the Android app', () => {
   });
 
   it('closing the picker is fine, and trouble is explained', async () => {
-    const t = new BleTrainer(memory());
+    const t = keep(new BleTrainer(memory()));
     let done = t.choose();
     await until(() => chooser.value);
     chooser.value!.cancel();
@@ -164,7 +186,7 @@ describe('Bluetooth in the Android app', () => {
   });
 
   it('mentions location on old Android versions only', async () => {
-    const t = new BleTrainer(memory());
+    const t = keep(new BleTrainer(memory()));
     vi.stubGlobal('navigator', Object.assign(Object.create(null), { bluetooth: navigator.bluetooth, userAgent: 'Mozilla/5.0 (Linux; Android 11; Pixel 3)' }));
     expect(await t.choose()).toBe(false);
     expect(t.problem.value).toContain('Turn on location');
@@ -173,7 +195,7 @@ describe('Bluetooth in the Android app', () => {
 
   it('finds both devices again once they wake up, with one scan', async () => {
     const [mt, ms] = [memory(), memory()];
-    for (const [link, id] of [[new BleTrainer(mt), 'K1'], [new BleStrap(ms), 'S1']] as const) {
+    for (const [link, id] of [[keep(new BleTrainer(mt)), 'K1'], [keep(new BleStrap(ms)), 'S1']] as const) {
       const done = link.choose();
       await until(() => chooser.value?.found.value.length);
       chooser.value!.pick(id);
@@ -187,8 +209,8 @@ describe('Bluetooth in the Android app', () => {
     s.asked = 0;
     const fresh = await import('../../src/native/bluetooth'); // the app was closed in between
     fresh.startBluetooth();
-    const t = new BleTrainer(mt);
-    const h = new BleStrap(ms);
+    const t = keep(new BleTrainer(mt));
+    const h = keep(new BleStrap(ms));
     void t.rejoin();
     void h.rejoin();
     await until(() => h.state.value === 'on');
@@ -203,7 +225,7 @@ describe('Bluetooth in the Android app', () => {
 
   it('stops looking when asked to, without calling it a problem', async () => {
     const m = memory();
-    const t = new BleTrainer(m);
+    const t = keep(new BleTrainer(m));
     const done = t.choose();
     await until(() => chooser.value?.found.value.length);
     chooser.value!.pick('K1');
@@ -215,7 +237,7 @@ describe('Bluetooth in the Android app', () => {
     s.awake.clear();
     vi.resetModules();
     (await import('../../src/native/bluetooth')).startBluetooth();
-    const u = new BleTrainer(m);
+    const u = keep(new BleTrainer(m));
     void u.rejoin();
     await until(() => u.looking.value);
     u.stopLooking();
@@ -223,8 +245,47 @@ describe('Bluetooth in the Android app', () => {
     expect([u.state.value, u.problem.value, u.looking.value]).toEqual(['off', null, false]);
   });
 
+  it('tries again when the phone loses a request to connect', async () => {
+    const strap = keep(new BleStrap(memory()));
+    await pickOnce(strap, 'S1');
+    s.lose = 1;
+    const seen = new Set<string>();
+    const stop = [strap.state.subscribe((v) => void seen.add(v)), strap.problem.subscribe((v) => void (v && seen.add(v)))];
+    await strap.rejoin();
+    expect(s.tries).toBe(2);
+    expect(strap.state.value).toBe('on');
+    expect(strap.looking.value).toBe(false);
+    // Nobody has to know.
+    expect([...seen]).toEqual(['off', 'connecting', 'on']);
+    stop.forEach((fn) => fn());
+    strap.disconnect();
+  });
+
+  it('gives up after three lost requests and says so, and stops in between when it has to let go', async () => {
+    const t = keep(new BleTrainer(memory()));
+    await pickOnce(t, 'K1');
+    s.lose = 99;
+    await t.rejoin();
+    expect(s.tries).toBe(3);
+    expect(t.state.value).toBe('off');
+    expect(t.problem.value).toBeTruthy();
+
+    s.tries = 0;
+    const again = t.rejoin();
+    await until(() => s.lose === 95); // the first of the second round is lost
+    await new Promise((r) => setTimeout(r, 100));
+    expect(t.state.value).toBe('connecting');
+    t.disconnect(); // the app went to the background
+    await again;
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(s.tries).toBe(1);
+    expect(t.state.value).toBe('off');
+    expect(t.problem.value).toBeNull();
+    s.lose = 0;
+  });
+
   it('asks once to switch Bluetooth back on, and reconnects when it is', async () => {
-    const t = new BleTrainer(memory());
+    const t = keep(new BleTrainer(memory()));
     const done = t.choose();
     await until(() => chooser.value?.found.value.length);
     chooser.value!.pick('K1');
@@ -247,7 +308,7 @@ describe('Bluetooth in the Android app', () => {
 
   it('looks again after Bluetooth was off and on', async () => {
     const m = memory();
-    const t = new BleTrainer(m);
+    const t = keep(new BleTrainer(m));
     const done = t.choose();
     await until(() => chooser.value?.found.value.length);
     chooser.value!.pick('K1');
@@ -268,7 +329,7 @@ describe('Bluetooth in the Android app', () => {
 
   it('finds a COROS watch by its name, and knows whether it sends anything', async () => {
     s.awake.add('W1');
-    const h = new BleStrap(memory());
+    const h = keep(new BleStrap(memory()));
     const done = h.choose();
     await until(() => chooser.value?.found.value.length === 2);
     await new Promise((r) => setTimeout(r, 40));
@@ -289,7 +350,7 @@ describe('Bluetooth in the Android app', () => {
     s.awake = new Set(['K1']);
     s.elsewhere.add('W1');
     const m = memory();
-    const h = new BleStrap(m);
+    const h = keep(new BleStrap(m));
     const done = h.choose();
     await until(() => chooser.value?.found.value.length);
     // Known without a signal strength, because it doesn't advertise.
@@ -307,7 +368,7 @@ describe('Bluetooth in the Android app', () => {
     vi.resetModules();
     (await import('../../src/native/bluetooth')).startBluetooth();
     s.elsewhere.clear();
-    const again = new BleStrap(m);
+    const again = keep(new BleStrap(m));
     void again.rejoin();
     await until(() => s.listener);
     await new Promise((r) => setTimeout(r, 50));
@@ -321,7 +382,7 @@ describe('Bluetooth in the Android app', () => {
   it('leaves a trainer alone that another app is using', async () => {
     s.awake = new Set(['S1']);
     s.elsewhere.add('K1');
-    const t = new BleTrainer(memory());
+    const t = keep(new BleTrainer(memory()));
     const done = t.choose();
     await until(() => s.listener);
     await new Promise((r) => setTimeout(r, 60));
@@ -331,8 +392,8 @@ describe('Bluetooth in the Android app', () => {
   });
 
   it('keeps commanding the trainer while the strap is out of range', async () => {
-    const t = new BleTrainer(memory());
-    const h = new BleStrap(memory());
+    const t = keep(new BleTrainer(memory()));
+    const h = keep(new BleStrap(memory()));
     for (const [link, id] of [[t, 'K1'], [h, 'S1']] as const) {
       const done = link.choose();
       await until(() => chooser.value?.found.value.length);

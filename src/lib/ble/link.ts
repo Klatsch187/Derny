@@ -34,6 +34,7 @@ export interface DeviceMemory {
 
 const CONNECT_MS = 20_000;
 const LOOK_MS = 3 * 60_000;
+const TRIES = 3;
 
 /**
  * One Bluetooth device: the picker, the connection, and getting it back when it drops.
@@ -96,7 +97,7 @@ export abstract class BleLink {
     this.gaveUp.value = false;
     const generation = ++this.generation;
     try {
-      await this.open(generation, patience);
+      await this.persist(generation, patience);
       if (generation !== this.generation) return false;
       this.memory?.set(device.id);
       return true;
@@ -192,6 +193,25 @@ export abstract class BleLink {
     if (generation !== this.generation) return;
     this.state.value = 'on';
     this.problem.value = null;
+  }
+
+  /**
+   * Opens the link. When Derny looks for a device by itself, nobody is there to tap again if that fails, and now and
+   * then Android loses a request to connect without ever answering. The next one usually gets through.
+   */
+  private async persist(generation: number, patience: number) {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await this.open(generation, patience);
+      } catch (e) {
+        const hopeless = e instanceof FatalLinkError || e instanceof TimeoutError || tries === TRIES;
+        if (hopeless || !this.looking.value || generation !== this.generation) throw e;
+        this.teardown();
+        this.device?.gatt?.disconnect();
+        await wait(1000);
+        if (generation !== this.generation) throw e;
+      }
+    }
   }
 
   private onDropped = () => {
